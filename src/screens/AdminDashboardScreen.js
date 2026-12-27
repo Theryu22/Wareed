@@ -1,146 +1,37 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
-import { collection, getDocs, query, where } from 'firebase/firestore';
-import { database } from '../firebase/firebaseConfig';
+import React, { useContext } from 'react';
+import { View, Text, ScrollView, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { UserContext } from '../context/UserContext';
+import useLiveList from '../context/useLiveList';
+import { MenuRow } from '../components/WareedMenu';
+import { colors, ui } from '../styles/wareed';
 
-const AdminDashboard = ({ navigation }) => {
-  const [urgentRequests, setUrgentRequests] = useState([]);
-  const [donations, setDonations] = useState([]);
-  const [users, setUsers] = useState([]);
 
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
-    // Fetch urgent requests
-    const urgentQuery = query(collection(database, "donations"), where("urgency", "==", "high"));
-    const urgentSnapshot = await getDocs(urgentQuery);
-    setUrgentRequests(urgentSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-
-    // Fetch recent donations
-    const donationsQuery = query(collection(database, "donations"), orderBy("date", "desc"), limit(10));
-    const donationsSnapshot = await getDocs(donationsQuery);
-    setDonations(donationsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-
-    // Fetch users
-    const usersSnapshot = await getDocs(collection(database, "users"));
-    setUsers(usersSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-  };
-
-  const adminCards = [
-    { 
-      title: "Urgent Requests", 
-      count: urgentRequests.length,
-      icon: "alert-circle",
-      color: "#e74c3c",
-      screen: "AdminDonationsScreen"
-    },
-    { 
-      title: "Create Case", 
-      count: users.length,
-      icon: "fitness-outline",
-      color: "#2ecc71",
-      screen: "CaseManagementScreen"
-    },
-  ];
-
+export default function AdminDashboardScreen({ navigation }) {
+  const { isAdmin, isLoading } = useContext(UserContext);
+  const cases = useLiveList(isAdmin ? 'donationCases' : null);
+  const requests = useLiveList(isAdmin ? 'donations' : null);
+  if (isLoading) return <ActivityIndicator style={{ flex: 1 }} />;
+  if (!isAdmin) return <Text style={ui.meta}>تحتاج إلى صلاحية الإدارة.</Text>;
+  const pending = requests.rows.filter(item => item.status === 'pending').length;
+  const urgent = cases.rows.filter(item => item.urgency === 'عاجل جدًا').length;
   return (
-    <View style={styles.container}>
-      <Text style={styles.header}>Admin Dashboard</Text>
-      
-      <ScrollView>
-        <View style={styles.cardContainer}>
-          {adminCards.map((card, index) => (
-            <TouchableOpacity 
-              key={index}
-              style={[styles.card, { backgroundColor: card.color }]}
-              onPress={() => navigation.navigate(card.screen)}
-            >
-              <Ionicons name={card.icon} size={30} color="#fff" />
-              <Text style={styles.cardTitle}>{card.title}</Text>
-              <Text style={styles.cardCount}>{card.count}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Recent Urgent Requests</Text>
-          {urgentRequests.slice(0, 3).map(request => (
-            <TouchableOpacity key={request.id} style={styles.requestItem}>
-              <Text style={styles.requestText}>{request.donorName} - {request.bloodType}</Text>
-              <Text style={styles.requestLocation}>{request.location}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </ScrollView>
-    </View>
+    <ScrollView contentContainerStyle={ui.page}>
+      <View style={ui.hero}>
+        <Ionicons name="pulse" size={34} color={colors.cyan} />
+        <Text style={ui.title}>متابعة التبرعات</Text>
+        <Text style={ui.sub}>{cases.loading || cases.error ? 'حالات التبرع' : 'حالات عاجلة جدًا: ' + urgent}</Text>
+      </View>
+      <Text style={ui.heading}>حالات التبرع</Text>
+      <MenuRow label="إدارة الحالات" icon="medkit-outline" onPress={() => navigation.navigate('CaseManagementScreen')}>
+        <Text style={ui.count}>{cases.loading || cases.error ? '—' : cases.rows.length}</Text>
+      </MenuRow>
+      <Text style={ui.heading}>مراجعة الطلبات</Text>
+      <MenuRow label="طلبات تنتظر المراجعة" icon="time-outline" onPress={() => navigation.navigate('AdminDonationsScreen', { filter: 'pending' })}>
+        <Text style={ui.count}>{requests.loading || requests.error ? '—' : pending}</Text>
+      </MenuRow>
+      <MenuRow label="كل الطلبات" icon="list-outline" onPress={() => navigation.navigate('AdminDonationsScreen', { filter: 'all' })} />
+      {(cases.error || requests.error) && <MenuRow label="تعذّر التحديث، أعد المحاولة" icon="refresh" onPress={() => { cases.refresh(); requests.refresh(); }} />}
+    </ScrollView>
   );
-};
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 20,
-    backgroundColor: '#f8f9fa'
-  },
-  header: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 20,
-    color: '#2c3e50'
-  },
-  cardContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    marginBottom: 20
-  },
-  card: {
-    width: '48%',
-    padding: 15,
-    borderRadius: 10,
-    marginBottom: 15,
-    alignItems: 'center',
-    elevation: 3
-  },
-  cardTitle: {
-    color: '#fff',
-    fontWeight: 'bold',
-    marginVertical: 5,
-    textAlign: 'center'
-  },
-  cardCount: {
-    color: '#fff',
-    fontSize: 20,
-    fontWeight: 'bold'
-  },
-  section: {
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    padding: 15,
-    marginBottom: 15,
-    elevation: 2
-  },
-  sectionTitle: {
-    fontWeight: 'bold',
-    fontSize: 18,
-    marginBottom: 10,
-    color: '#2c3e50'
-  },
-  requestItem: {
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee'
-  },
-  requestText: {
-    fontWeight: '600'
-  },
-  requestLocation: {
-    color: '#7f8c8d',
-    fontSize: 12
-  }
-});
-
-export default AdminDashboard;
+}

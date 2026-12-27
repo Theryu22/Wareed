@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useContext } from 'react';
-import { 
-  StyleSheet, 
-  View, 
-  Text, 
-  TouchableOpacity, 
-  TextInput, 
+import {
+  StyleSheet,
+  View,
+  Text,
+  TouchableOpacity,
+  TextInput,
   Alert,
   KeyboardAvoidingView,
   Platform,
@@ -92,77 +92,35 @@ export default function SignInScreen() {
     ]).start();
   }, []);
 
-  // Function to fetch and combine user data from both tables
-  const fetchCombinedUserData = async (userId) => {
-    try {
-      const db = database;
-      
-      // Get basic user data
-      const userRef = ref(db, 'users/' + userId);
-      const userSnapshot = await get(userRef);
-      
-      if (!userSnapshot.exists()) {
-        return null;
-      }
-      
-      // Get user info data
-      const infoRef = ref(db, 'Info/' + userId);
-      const infoSnapshot = await get(infoRef);
-      
-      // Combine the data
-      const userData = userSnapshot.val();
-      const infoData = infoSnapshot.exists() ? infoSnapshot.val() : {};
-      
-      // Merge the data into a single object
-      const combinedData = {
-        ...userData,
-        ...infoData,
-        uid: userId
-      };
-      
-      return combinedData;
-    } catch (error) {
-      console.error("Error fetching combined user data:", error);
-      throw error;
-    }
-  };
-
   const fetchUserData = async (user) => {
     try {
       setIsLoading(true);
-      
+
       // Get references to both user and info data
       const userRef = ref(database, `users/${user.uid}`);
       const infoRef = ref(database, `Info/${user.uid}`);
-      
+
       // Fetch both data sources in parallel
       const [userSnapshot, infoSnapshot] = await Promise.all([
         get(userRef),
         get(infoRef)
       ]);
-  
+
       // Check if user exists
       if (!userSnapshot.exists()) {
         throw new Error("User account not found");
       }
-  
-      // Combine the data
+
       const userData = userSnapshot.val();
-      const infoData = infoSnapshot.exists() ? infoSnapshot.val() : {};
-  
-      const combinedData = {
-        ...userData,
-        ...infoData,
-        uid: user.uid
-      };
-  
+      const combinedData = { ...userData, ...infoSnapshot.val(), isAdmin: userData.isAdmin === true };
+
       // Update context
       setUserId(user.uid);
       setIsAdmin(combinedData.isAdmin || false);
       setUserName(combinedData.name || 'غير معرف');
       setBloodType(combinedData.bloodType || 'غير محدد');
       setAge(combinedData.age || 'غير محدد');
-  
+
       // Determine where to navigate
       let targetScreen = 'UserForm';
       if (combinedData.isAdmin) {
@@ -170,27 +128,32 @@ export default function SignInScreen() {
       } else if (combinedData.name && combinedData.bloodType && combinedData.age) {
         targetScreen = 'MainApp';
       }
-  
+
       navigation.reset({
         index: 0,
         routes: [{ name: targetScreen }],
       });
-  
+
     } catch (error) {
       console.error("Error loading user data:", error);
       Alert.alert(
-        "خطأ", 
-        error.code === 'PERMISSION_DENIED' 
-          ? "لا تملك صلاحية الوصول إلى البيانات" 
+        "خطأ",
+        error.code === 'PERMISSION_DENIED'
+          ? "لا تملك صلاحية الوصول إلى البيانات"
           : "فشل تحميل بيانات المستخدم"
       );
-      navigation.navigate('UserForm');
+      // Keep the user on sign-in if the profile could not be read.
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleSignIn = () => {
+    if (isLoading) return;
+    if (!form.email.trim() || !form.password) {
+      Alert.alert("بيانات غير مكتملة", "أدخل البريد الإلكتروني وكلمة المرور.");
+      return;
+    }
     setIsLoading(true);
 
     // Button press animation
@@ -207,28 +170,29 @@ export default function SignInScreen() {
       })
     ]).start();
 
-    signInWithEmailAndPassword(auth, form.email, form.password)
+    signInWithEmailAndPassword(auth, form.email.trim(), form.password)
       .then((userCredential) => {
         fetchUserData(userCredential.user);
       })
       .catch((error) => {
         setIsLoading(false);
-        Alert.alert("Error", error.message);
+        Alert.alert("تعذّر تسجيل الدخول", error.code === "auth/network-request-failed"
+          ? "تحقق من اتصالك بالإنترنت." : "تحقق من بريدك الإلكتروني وكلمة المرور وحاول مرة أخرى.");
       });
   };
 
   const handleForgotPassword = () => {
     if (!form.email.trim()) {
-      Alert.alert('Error', 'Please enter your email address.');
+      Alert.alert('خطأ', 'أدخل بريدك الإلكتروني.');
       return;
     }
 
-    sendPasswordResetEmail(auth, form.email)
+    sendPasswordResetEmail(auth, form.email.trim())
       .then(() => {
-        Alert.alert('Success', 'Password reset email sent!');
+        Alert.alert('تم الإرسال', 'راجع بريدك لإعادة تعيين كلمة المرور.');
       })
       .catch((error) => {
-        Alert.alert('Error', error.message);
+        Alert.alert('تعذّر الإرسال', 'تحقق من البريد الإلكتروني والاتصال ثم حاول مرة أخرى.');
       });
   };
 
@@ -246,48 +210,47 @@ export default function SignInScreen() {
           contentContainerStyle={styles.scrollContainer}
           keyboardShouldPersistTaps="handled"
         >
-          <Animated.View 
-            style={[styles.container, { 
+          <Animated.View
+            style={[styles.container, {
               opacity: fadeAnim,
-              transform: [{ translateY: slideUpAnim }] 
+              transform: [{ translateY: slideUpAnim }]
             }]}
           >
             <View style={styles.header}>
               <Animated.Image
                 alt="App Logo"
                 resizeMode="contain"
-                style={[styles.headerImg, { 
+                style={[styles.headerImg, {
                   transform: [
                     { scale: logoScaleAnim },
-                    { 
+                    {
                       rotate: logoRotateAnim.interpolate({
                         inputRange: [-0.2, 0.2],
                         outputRange: ['-10deg', '10deg']
-                      }) 
+                      })
                     }
-                  ] 
+                  ]
                 }]}
                 source={require('../pic/Wareed_logoo.png')}
               />
-              <Animated.Text 
-                style={[styles.title, { 
+              <Animated.Text
+                style={[styles.title, {
                   opacity: fadeAnim,
-                  transform: [{ translateY: slideUpAnim }] 
+                  transform: [{ translateY: slideUpAnim }]
                 }]}
               >
-                Sign in to <Text style={styles.titleHighlight}>Wareed</Text>{'\n'}
                 سجل دخولك في <Text style={styles.titleHighlight}>وريد</Text>
               </Animated.Text>
             </View>
 
             <Animated.View style={[styles.form, { opacity: formOpacity }]}>
               <View style={styles.input}>
-                <Text style={styles.inputLabel}>Email address</Text>
+                <Text style={styles.inputLabel}>البريد الإلكتروني</Text>
                 <TextInput
                   autoCapitalize="none"
                   autoCorrect={false}
                   clearButtonMode="while-editing"
-                  keyboardType="email-address"
+                  accessibilityLabel="البريد الإلكتروني" autoComplete="email" keyboardType="email-address"
                   onChangeText={email => setForm({ ...form, email })}
                   placeholder="john@example.com"
                   placeholderTextColor="#92929D"
@@ -297,7 +260,7 @@ export default function SignInScreen() {
               </View>
 
               <View style={styles.input}>
-                <Text style={styles.inputLabel}>Password</Text>
+                <Text style={styles.inputLabel}>كلمة المرور</Text>
                 <TextInput
                   autoCorrect={false}
                   clearButtonMode="while-editing"
@@ -306,31 +269,31 @@ export default function SignInScreen() {
                   placeholderTextColor="#92929D"
                   style={styles.inputControl}
                   secureTextEntry={true}
-                  value={form.password}
+                  accessibilityLabel="كلمة المرور" value={form.password}
                 />
               </View>
 
-              <TouchableOpacity 
+              <TouchableOpacity
                 onPress={handleForgotPassword}
                 accessibilityRole="button"
-                accessibilityLabel="Forgot password"
+                accessibilityLabel="استعادة كلمة المرور"
               >
-                <Text style={styles.formLink}>Forgot password?</Text>
+                <Text style={styles.formLink}>نسيت كلمة المرور؟</Text>
               </TouchableOpacity>
 
               <View style={styles.formAction}>
                 <Animated.View style={{ transform: [{ scale: buttonScale }] }}>
-                  <TouchableOpacity 
+                  <TouchableOpacity
                     onPress={handleSignIn}
                     disabled={isLoading}
                     style={[styles.btn, isLoading && styles.btnDisabled]}
                     accessibilityRole="button"
-                    accessibilityLabel="Sign in button"
+                    accessibilityLabel="تسجيل الدخول"
                   >
                     {isLoading ? (
                       <ActivityIndicator color="#fff" size="small" />
                     ) : (
-                      <Text style={styles.btnText}>Sign in</Text>
+                      <Text style={styles.btnText}>تسجيل الدخول</Text>
                     )}
                   </TouchableOpacity>
                 </Animated.View>
@@ -338,14 +301,14 @@ export default function SignInScreen() {
             </Animated.View>
 
             <Animated.View style={[styles.formFooterContainer, { opacity: formOpacity }]}>
-              <TouchableOpacity 
+              <TouchableOpacity
                 onPress={handleSignUp}
                 accessibilityRole="button"
-                accessibilityLabel="Sign up link"
+                accessibilityLabel="إنشاء حساب"
               >
                 <Text style={styles.formFooter}>
-                  Don't have an account?{' '}
-                  <Text style={styles.formFooterLink}>Sign up</Text>
+                  ليس لديك حساب؟{' '}
+                  <Text style={styles.formFooterLink}>أنشئ حسابًا</Text>
                 </Text>
               </TouchableOpacity>
             </Animated.View>
@@ -443,6 +406,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   inputLabel: {
+    textAlign: 'right',
     fontSize: 16,
     fontWeight: '600',
     color: '#FFFFFF',
@@ -480,7 +444,7 @@ const styles = StyleSheet.create({
   btnText: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#fff',
+    color: '#112338',
     letterSpacing: 0.5,
   },
 });

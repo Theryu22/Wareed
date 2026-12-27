@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Linking } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Linking, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 const guidelines = [
@@ -52,33 +52,35 @@ export default function ContactUsScreen() {
     setExpandedItem(expandedItem === index ? null : index);
   };
 
+  const openLink = url => Linking.openURL(url).catch(() =>
+    Alert.alert('تعذّر فتح الرابط', 'تحقق من توفر تطبيق مناسب على جهازك.'));
   const openEmail = () => {
-    Linking.openURL('mailto:turki.n.alshammari@outlook.sa');
+    openLink('mailto:turki.n.alshammari@outlook.sa');
   };
 
   const openTwitter = () => {
-    Linking.openURL('https://twitter.com/');
+    openLink('https://twitter.com/WareedApp');
   };
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <Text style={styles.header}>إرشادات التبرع بالدم</Text>
-      
+
       {guidelines.map((item, index) => (
         <View key={index} style={styles.guidelineItem}>
-          <TouchableOpacity 
-            style={styles.guidelineHeader}
+          <TouchableOpacity
+            accessibilityRole="button" accessibilityState={{ expanded: expandedItem === index }} style={styles.guidelineHeader}
             onPress={() => toggleExpand(index)}
             activeOpacity={0.8}
           >
             <Text style={styles.guidelineTitle}>{item.title}</Text>
-            <Ionicons 
-              name={expandedItem === index ? 'chevron-up' : 'chevron-down'} 
-              size={24} 
-              color="#075eec" 
+            <Ionicons
+              name={expandedItem === index ? 'chevron-up' : 'chevron-down'}
+              size={24}
+              color="#096980"
             />
           </TouchableOpacity>
-          
+
           {expandedItem === index && (
             <View style={styles.guidelineContent}>
               {item.content.map((point, i) => (
@@ -93,25 +95,25 @@ export default function ContactUsScreen() {
 
       <View style={styles.contactSection}>
         <Text style={styles.contactHeader}>للتواصل معنا</Text>
-        
-        <TouchableOpacity 
-          style={styles.contactItem} 
+
+        <TouchableOpacity
+          style={styles.contactItem}
           onPress={openEmail}
         >
-          <Ionicons name="mail" size={24} color="#075eec" />
+          <Ionicons name="mail" size={24} color="#096980" />
           <Text style={styles.contactText}>turki.n.alshammari@outlook.sa</Text>
         </TouchableOpacity>
-        
-        <TouchableOpacity 
+
+        <TouchableOpacity
           style={styles.contactItem}
           onPress={openTwitter}
         >
           <Ionicons name="logo-twitter" size={24} color="#1DA1F2" />
           <Text style={styles.contactText}>Twitter: @WareedApp</Text>
         </TouchableOpacity>
-        
+
         <View style={styles.contactItem}>
-          <Ionicons name="phone-portrait" size={24} color="#075eec" />
+          <Ionicons name="phone-portrait" size={24} color="#096980" />
           <Text style={styles.contactText}>تطبيق وريد للتبرع بالدم</Text>
         </View>
       </View>
@@ -143,7 +145,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: 15,
-    backgroundColor: '#f9f9f9',
+    backgroundColor: '#f3f6fa',
   },
   guidelineTitle: {
     fontSize: 18,
@@ -182,7 +184,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 15,
     marginBottom: 10,
-    backgroundColor: '#f9f9f9',
+    backgroundColor: '#f3f6fa',
     borderRadius: 8,
   },
   contactText: {

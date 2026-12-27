@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  ScrollView, 
+import {
+  ScrollView,
   KeyboardAvoidingView,
   Platform,
-  View, 
-  Text, 
-  TextInput, 
-  TouchableOpacity, 
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
   Alert,
   ActivityIndicator,
   Animated,
@@ -97,17 +97,17 @@ export default function SignUpScreen() {
 
   const handleSignUp = async () => {
     if (!form.email.trim()) {
-      Alert.alert("Error", "Please enter your email address.");
+      Alert.alert("خطأ", "أدخل بريدك الإلكتروني.");
       return;
     }
 
     if (!form.password.trim() || form.password !== form.confirmPassword) {
-      Alert.alert("Error", "Passwords do not match or are empty.");
+      Alert.alert("خطأ", "أدخل كلمتي مرور متطابقتين.");
       return;
     }
 
     if (form.password.length < 6) {
-      Alert.alert("Error", "Password should be at least 6 characters.");
+      Alert.alert("خطأ", "استخدم ٦ أحرف على الأقل لكلمة المرور.");
       return;
     }
 
@@ -116,11 +116,11 @@ export default function SignUpScreen() {
     try {
       // 1. Create the user in Firebase Authentication
       const userCredential = await createUserWithEmailAndPassword(
-        auth, 
-        form.email, 
+        auth,
+        form.email.trim(),
         form.password
       );
-      
+
       const user = userCredential.user;
       const db = getDatabase();
 
@@ -128,15 +128,15 @@ export default function SignUpScreen() {
       await Promise.all([
         // Basic user data in 'users' node
         set(ref(db, `users/${user.uid}`), {
-          email: form.email,
-          isAdmin: form.email === 'admin@wareed.com', // Special admin email
+          email: form.email.trim(),
+          isAdmin: false,
           createdAt: new Date().toISOString(),
           uid: user.uid
         }),
-        
+
         // Additional user info in 'Info' node
         set(ref(db, `Info/${user.uid}`), {
-          email: form.email,
+          email: form.email.trim(),
           createdAt: new Date().toISOString(),
           // These fields will be empty initially and filled in UserFormScreen
           name: '',
@@ -146,34 +146,34 @@ export default function SignUpScreen() {
       ]);
 
       setIsLoading(false);
-      
+
       // Navigate to UserFormScreen to complete profile
-      navigation.replace('UserForm', { 
+      navigation.replace('UserForm', {
         uid: user.uid,
-        email: form.email 
+        email: form.email
       });
-      
+
     } catch (error) {
       setIsLoading(false);
       console.error("Signup error:", error);
-      
-      let errorMessage = "Signup failed. Please try again.";
+
+      let errorMessage = "تعذّر إنشاء الحساب. حاول مجددًا.";
       switch(error.code) {
         case 'auth/email-already-in-use':
-          errorMessage = "This email is already registered.";
+          errorMessage = "هذا البريد مسجّل بالفعل.";
           break;
         case 'auth/invalid-email':
-          errorMessage = "Please enter a valid email address.";
+          errorMessage = "أدخل بريدًا إلكترونيًا صحيحًا.";
           break;
         case 'auth/weak-password':
-          errorMessage = "Password should be at least 6 characters.";
+          errorMessage = "استخدم ٦ أحرف على الأقل لكلمة المرور.";
           break;
         case 'PERMISSION_DENIED':
-          errorMessage = "Database write permission denied.";
+          errorMessage = "تعذّر حفظ بيانات الحساب.";
           break;
       }
-      
-      Alert.alert("Error", errorMessage);
+
+      Alert.alert("خطأ", errorMessage);
     }
   };
 
@@ -183,58 +183,58 @@ export default function SignUpScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardAvoidingView}
       >
-        <ScrollView 
-          contentContainerStyle={styles.scrollViewContainer} 
+        <ScrollView
+          contentContainerStyle={styles.scrollViewContainer}
           keyboardShouldPersistTaps="handled"
         >
-             <Animated.View 
-                      style={[styles.container, { 
+             <Animated.View
+                      style={[styles.container, {
                         opacity: fadeAnim,
-                        transform: [{ translateY: slideUpAnim }] 
+                        transform: [{ translateY: slideUpAnim }]
                       }]}
                     >
                       <View style={styles.header}>
                         <Animated.Image
                           alt="App Logo"
                           resizeMode="contain"
-                          style={[styles.headerImg, { 
+                          style={[styles.headerImg, {
                             transform: [
                               { scale: logoScaleAnim },
-                              { 
+                              {
                                 rotate: logoRotateAnim.interpolate({
                                   inputRange: [-0.2, 0.2],
                                   outputRange: ['-10deg', '10deg']
-                                }) 
+                                })
                               }
-                            ] 
+                            ]
                           }]}
                           source={require('../pic/Wareed_logoo.png')}
                         />
-                        <Animated.Text 
-                          style={[styles.title, { 
+                        <Animated.Text
+                          style={[styles.title, {
                             opacity: fadeAnim,
-                            transform: [{ translateY: slideUpAnim }] 
+                            transform: [{ translateY: slideUpAnim }]
                           }]}
                         >
-                          Sign Up to <Text style={styles.titleHighlight}>Wareed</Text>
+                          أنشئ حسابك في <Text style={styles.titleHighlight}>وريد</Text>
                         </Animated.Text>
-                        <Animated.Text 
-                          style={[styles.subtitle, { 
+                        <Animated.Text
+                          style={[styles.subtitle, {
                             opacity: fadeAnim,
-                            transform: [{ translateY: slideUpAnim }] 
+                            transform: [{ translateY: slideUpAnim }]
                           }]}
                         >
                           قم بالتسجيل لسهولة الوصول لحسابك الشخصي في وريد
                         </Animated.Text>
                       </View>
-                      
+
             <Animated.View style={[styles.form, { opacity: formOpacity }]}>
               <View style={styles.input}>
-                <Text style={styles.inputLabel}>Email address</Text>
+                <Text style={styles.inputLabel}>البريد الإلكتروني</Text>
                 <TextInput
                   autoCapitalize="none"
                   autoCorrect={false}
-                  keyboardType="email-address"
+                  accessibilityLabel="البريد الإلكتروني" autoComplete="email" keyboardType="email-address"
                   onChangeText={email => setForm({ ...form, email })}
                   placeholder="john@example.com"
                   placeholderTextColor="#aaa"
@@ -244,47 +244,47 @@ export default function SignUpScreen() {
               </View>
 
               <View style={styles.input}>
-                <Text style={styles.inputLabel}>Password (min 6 characters)</Text>
+                <Text style={styles.inputLabel}>كلمة المرور (٦ أحرف على الأقل)</Text>
                 <TextInput
                   secureTextEntry
                   onChangeText={password => setForm({ ...form, password })}
                   placeholder="***********"
                   placeholderTextColor="#aaa"
                   style={styles.inputControl}
-                  value={form.password}
+                  accessibilityLabel="كلمة المرور" value={form.password}
                 />
               </View>
 
               <View style={styles.input}>
-                <Text style={styles.inputLabel}>Confirm Password</Text>
+                <Text style={styles.inputLabel}>تأكيد كلمة المرور</Text>
                 <TextInput
                   secureTextEntry
                   onChangeText={confirmPassword => setForm({ ...form, confirmPassword })}
                   placeholder="***********"
                   placeholderTextColor="#aaa"
                   style={styles.inputControl}
-                  value={form.confirmPassword}
+                  accessibilityLabel="تأكيد كلمة المرور" value={form.confirmPassword}
                 />
               </View>
 
               <Animated.View style={{ transform: [{ scale: buttonScale }] }}>
-                <TouchableOpacity 
-                  onPress={handleSignUp} 
-                  style={styles.btn} 
+                <TouchableOpacity
+                  onPress={handleSignUp}
+                  style={styles.btn}
                   disabled={isLoading}
                 >
-                  {isLoading ? 
-                    <ActivityIndicator color="#fff" /> : 
-                    <Text style={styles.btnText}>Sign Up</Text>
+                  {isLoading ?
+                    <ActivityIndicator color="#fff" /> :
+                    <Text style={styles.btnText}>إنشاء حساب</Text>
                   }
                 </TouchableOpacity>
               </Animated.View>
 
-              <TouchableOpacity 
-                onPress={() => navigation.navigate('SignIn')} 
+              <TouchableOpacity
+                onPress={() => navigation.navigate('SignIn')}
                 style={styles.link}
               >
-                <Text style={styles.linkText}>Already have an account? Sign In</Text>
+                <Text style={styles.linkText}>لديك حساب؟ سجّل الدخول</Text>
               </TouchableOpacity>
             </Animated.View>
           </Animated.View>
@@ -381,6 +381,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   inputLabel: {
+    textAlign: 'right',
     fontSize: 16,
     fontWeight: '600',
     color: '#FFFFFF',
@@ -418,15 +419,15 @@ const styles = StyleSheet.create({
   btnText: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#fff',
+    color: '#112338',
     letterSpacing: 0.5,
   },
-  link: { 
-    marginTop: 15, 
-    alignItems: 'center' 
+  link: {
+    marginTop: 15,
+    alignItems: 'center'
   },
-  linkText: { 
-    color: '#4cc9f0', 
-    fontWeight: '600' 
+  linkText: {
+    color: '#4cc9f0',
+    fontWeight: '600'
   }
 });

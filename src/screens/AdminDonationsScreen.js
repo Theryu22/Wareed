@@ -6,50 +6,52 @@ import { database } from '../firebase/firebaseConfig';
 import { Ionicons } from '@expo/vector-icons';
 
 const STATUS_OPTIONS = {
-  approved: { label: 'Approved', color: '#2ecc71', icon: 'checkmark-circle' },
-  rejected: { label: 'Rejected', color: '#e74c3c', icon: 'close-circle' },
-  pending: { label: 'Pending', color: '#f39c12', icon: 'time-outline' }
+  approved: { label: 'مقبول', color: '#14734e', icon: 'checkmark-circle' },
+  rejected: { label: 'مرفوض', color: '#b02946', icon: 'close-circle' },
+  pending: { label: 'معلّق', color: '#925006', icon: 'time-outline' }
 };
 
-const AdminDonationsScreen = ({ navigation }) => {
+const AdminDonationsScreen = ({ navigation, route }) => {
   const [donations, setDonations] = useState([]);
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState(route.params?.filter || 'all');
+  useEffect(() => { setFilter(route.params?.filter || 'all'); }, [route.params]);
   const [loading, setLoading] = useState(true);
   const [processingId, setProcessingId] = useState(null);
   const [error, setError] = useState(null);
-  const [isAdmin, setIsAdmin] = useState(false);
+
   const auth = getAuth();
 
   useEffect(() => {
+    let active = true;
+    let detach;
     const checkAdminStatus = async () => {
       try {
         const user = auth.currentUser;
         if (!user) {
-          setError('You must be logged in to view donations');
+          setError('سجّل دخولك لعرض الطلبات');
           setLoading(false);
           return;
         }
 
         const userRef = ref(database, `users/${user.uid}/isAdmin`);
         const snapshot = await get(userRef);
-        
+
         if (snapshot.exists() && snapshot.val() === true) {
-          setIsAdmin(true);
-          fetchDonations();
+          if (active) detach = fetchDonations();
         } else {
-          setError('Admin privileges required');
+          setError('تحتاج إلى صلاحية الإدارة');
           setLoading(false);
         }
       } catch (err) {
         console.error('Admin check failed:', err);
-        setError('Failed to verify admin status');
+        setError('تعذر التحقق من صلاحية الإدارة');
         setLoading(false);
       }
     };
 
     const fetchDonations = () => {
       const donationsRef = ref(database, 'donations');
-      
+
       const unsubscribe = onValue(donationsRef, (snapshot) => {
         if (!snapshot.exists()) {
           setDonations([]);
@@ -61,17 +63,17 @@ const AdminDonationsScreen = ({ navigation }) => {
         try {
           const rawData = snapshot.val();
           const donationsData = [];
-          
+
           Object.keys(rawData).forEach(key => {
             if (key.startsWith('-')) {
               const donation = rawData[key];
               donationsData.push({
                 id: key,
-                donorName: donation.donorName || 'Anonymous',
-                bloodType: donation.bloodType || 'Unknown',
-                date: donation.date || 'No date',
-                location: donation.location || 'No location',
-                status: donation.status || 'pending',
+                donorName: donation.donorName || 'بدون اسم',
+                bloodType: donation.bloodType || 'غير محددة',
+                date: donation.date || 'بدون تاريخ',
+                location: donation.location || 'بدون موقع',
+                status: String(donation.status || 'pending').toLowerCase(),
                 ticketCode: donation.ticketCode || '',
                 time: donation.time || '',
                 timezone: donation.timezone || '',
@@ -84,13 +86,13 @@ const AdminDonationsScreen = ({ navigation }) => {
           setError(null);
         } catch (e) {
           console.error('Data processing error:', e);
-          setError('Failed to process donation data');
+          setError('تعذّر قراءة الطلبات');
         } finally {
           setLoading(false);
         }
       }, (error) => {
         console.error('Donations read error:', error);
-        setError('Failed to load donations from server');
+        setError('تعذّر تحميل الطلبات');
         setLoading(false);
       });
 
@@ -100,7 +102,8 @@ const AdminDonationsScreen = ({ navigation }) => {
     checkAdminStatus();
 
     return () => {
-      // Cleanup if needed
+      active = false;
+      detach?.();
     };
   }, []);
 
@@ -113,7 +116,7 @@ const AdminDonationsScreen = ({ navigation }) => {
         processedBy: auth.currentUser.uid
       });
     } catch (error) {
-      Alert.alert('Error', 'Failed to update donation status');
+      Alert.alert('خطأ', 'تعذّر تحديث حالة الطلب');
       console.error(error);
     } finally {
       setProcessingId(null);
@@ -122,10 +125,10 @@ const AdminDonationsScreen = ({ navigation }) => {
 
   const showStatusOptions = (donationId, currentStatus) => {
     Alert.alert(
-      'Change Donation Status',
-      `Current status: ${currentStatus}`,
+      'تغيير حالة الطلب',
+      `الحالة الحالية: ${STATUS_OPTIONS[currentStatus]?.label || currentStatus}`,
       [
-        ...Object.keys(STATUS_OPTIONS).map(status => ({
+        ...Object.keys(STATUS_OPTIONS).filter(status => status !== currentStatus).map(status => ({
           text: STATUS_OPTIONS[status].label,
           onPress: () => {
             if (status !== currentStatus) {
@@ -135,7 +138,7 @@ const AdminDonationsScreen = ({ navigation }) => {
           style: status === 'rejected' ? 'destructive' : 'default'
         })),
         {
-          text: "Cancel",
+          text: "إلغاء",
           onPress: () => {}, // Does nothing, just closes the dialog
           style: "cancel" // This makes it a proper cancel button on iOS
         }
@@ -152,8 +155,8 @@ const AdminDonationsScreen = ({ navigation }) => {
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#3498db" />
-        <Text>Loading donations...</Text>
+        <ActivityIndicator size="large" color="#096980" />
+        <Text>جارٍ تحميل الطلبات…</Text>
       </View>
     );
   }
@@ -161,14 +164,14 @@ const AdminDonationsScreen = ({ navigation }) => {
   if (error) {
     return (
       <View style={styles.errorContainer}>
-        <Ionicons name="warning-outline" size={50} color="#e74c3c" />
+        <Ionicons name="warning-outline" size={50} color="#b02946" />
         <Text style={styles.errorText}>{error}</Text>
         {!auth.currentUser && (
           <TouchableOpacity
             style={styles.loginButton}
-            onPress={() => navigation.navigate('Login')}
+            onPress={() => navigation.getParent().reset({ index: 0, routes: [{ name: 'SignIn' }] })}
           >
-            <Text style={styles.loginButtonText}>Go to Login</Text>
+            <Text style={styles.loginButtonText}>تسجيل الدخول</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -177,42 +180,42 @@ const AdminDonationsScreen = ({ navigation }) => {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.header}>Donation Requests</Text>
+
       <Text style={styles.debugInfo}>
-        Showing {filteredDonations.length} of {donations.length} donations
+        عرض {filteredDonations.length} من {donations.length} طلب
       </Text>
-      
+
       <View style={styles.filterContainer}>
         <TouchableOpacity
           style={[styles.filterButton, filter === 'all' && styles.activeFilter]}
           onPress={() => setFilter('all')}
         >
-          <Text style={[styles.filterText, filter === 'all' && styles.activeFilterText]}>All</Text>
+          <Text style={[styles.filterText, filter === 'all' && styles.activeFilterText]}>الكل</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.filterButton, filter === 'pending' && styles.activeFilter]}
           onPress={() => setFilter('pending')}
         >
-          <Text style={[styles.filterText, filter === 'pending' && styles.activeFilterText]}>Pending</Text>
+          <Text style={[styles.filterText, filter === 'pending' && styles.activeFilterText]}>معلّق</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.filterButton, filter === 'approved' && styles.activeFilter]}
           onPress={() => setFilter('approved')}
         >
-          <Text style={[styles.filterText, filter === 'approved' && styles.activeFilterText]}>Approved</Text>
+          <Text style={[styles.filterText, filter === 'approved' && styles.activeFilterText]}>مقبول</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.filterButton, filter === 'rejected' && styles.activeFilter]}
           onPress={() => setFilter('rejected')}
         >
-          <Text style={[styles.filterText, filter === 'rejected' && styles.activeFilterText]}>Rejected</Text>
+          <Text style={[styles.filterText, filter === 'rejected' && styles.activeFilterText]}>مرفوض</Text>
         </TouchableOpacity>
       </View>
 
       {filteredDonations.length === 0 ? (
         <View style={styles.emptyContainer}>
           <Ionicons name="file-tray-outline" size={50} color="#7f8c8d" />
-          <Text style={styles.emptyText}>No donations match your filter</Text>
+          <Text style={styles.emptyText}>لا توجد طلبات بهذا التصنيف</Text>
         </View>
       ) : (
         <FlatList
@@ -227,7 +230,8 @@ const AdminDonationsScreen = ({ navigation }) => {
                   <Text style={styles.date}>{item.date}</Text>
                 </View>
                 <Text style={styles.location}>{item.location}</Text>
-                {item.ticketCode && <Text style={styles.ticketCode}>Ticket: {item.ticketCode}</Text>}
+                {!!item.time && <Text style={styles.location}>الموعد: {item.time}</Text>}
+                {item.ticketCode && <Text style={styles.ticketCode}>رقم التذكرة: {item.ticketCode}</Text>}
               </View>
 
               <View style={styles.actionContainer}>
@@ -237,16 +241,16 @@ const AdminDonationsScreen = ({ navigation }) => {
                     { backgroundColor: STATUS_OPTIONS[item.status]?.color || '#95a5a6' }
                   ]}
                   onPress={() => showStatusOptions(item.id, item.status)}
-                  disabled={processingId === item.id}
+                  disabled={processingId !== null}
                 >
                   {processingId === item.id ? (
                     <ActivityIndicator color="#fff" />
                   ) : (
                     <>
-                      <Ionicons 
-                        name={STATUS_OPTIONS[item.status]?.icon || 'help-circle'} 
-                        size={16} 
-                        color="#fff" 
+                      <Ionicons
+                        name={STATUS_OPTIONS[item.status]?.icon || 'help-circle'}
+                        size={16}
+                        color="#fff"
                       />
                       <Text style={styles.statusButtonText}>
                         {STATUS_OPTIONS[item.status]?.label || item.status}
@@ -267,7 +271,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     padding: 16,
-    backgroundColor: '#f5f5f5'
+    backgroundColor: '#f3f6fa'
   },
   loadingContainer: {
     flex: 1,
@@ -282,13 +286,13 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 18,
-    color: '#e74c3c',
+    color: '#b02946',
     marginTop: 10,
     textAlign: 'center'
   },
   loginButton: {
     marginTop: 20,
-    backgroundColor: '#3498db',
+    backgroundColor: '#096980',
     paddingVertical: 10,
     paddingHorizontal: 20,
     borderRadius: 5
@@ -311,6 +315,7 @@ const styles = StyleSheet.create({
     marginBottom: 10
   },
   filterContainer: {
+    direction: 'rtl',
     flexDirection: 'row',
     marginBottom: 16,
     backgroundColor: '#e0e0e0',
@@ -318,13 +323,14 @@ const styles = StyleSheet.create({
     padding: 4
   },
   filterButton: {
+    minHeight: 44, justifyContent: 'center',
     flex: 1,
     padding: 8,
     borderRadius: 6,
     alignItems: 'center'
   },
   activeFilter: {
-    backgroundColor: '#3498db'
+    backgroundColor: '#096980'
   },
   filterText: {
     fontSize: 14,
@@ -356,7 +362,7 @@ const styles = StyleSheet.create({
     marginBottom: 4
   },
   bloodType: {
-    backgroundColor: '#e74c3c',
+    backgroundColor: '#b02946',
     color: '#fff',
     paddingHorizontal: 8,
     paddingVertical: 2,
@@ -375,7 +381,7 @@ const styles = StyleSheet.create({
   },
   ticketCode: {
     fontSize: 14,
-    color: '#3498db'
+    color: '#096980'
   },
   actionContainer: {
     justifyContent: 'center'

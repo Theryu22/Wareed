@@ -1,17 +1,18 @@
-import React, { useState, useEffect, useContext } from 'react';
-import { 
-  View, 
-  Text, 
-  FlatList, 
-  StyleSheet, 
-  TouchableOpacity, 
+import React, { useContext } from 'react';
+import {
+  View,
+  Text,
+  FlatList,
+  StyleSheet,
+  TouchableOpacity,
   Alert,
   ActivityIndicator,
   RefreshControl
 } from 'react-native';
 import { UserContext } from '../context/UserContext';
-import { ref, query, orderByChild, equalTo, onValue, remove } from 'firebase/database';
-import { database, auth } from '../firebase/firebaseConfig';
+import { ref, remove } from 'firebase/database';
+import useLiveList from '../context/useLiveList';
+import { database } from '../firebase/firebaseConfig';
 import { Ionicons } from '@expo/vector-icons';
 import moment from 'moment';
 import 'moment/locale/ar';
@@ -20,63 +21,9 @@ moment.locale('ar');
 
 export default function DonationsScreen({ navigation }) {
   const { userId } = useContext(UserContext);
-  const [donations, setDonations] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-
-  const fetchDonations = () => {
-    setRefreshing(true);
-    if (!userId) {
-      setRefreshing(false);
-      return;
-    }
-
-    const donationsQuery = query(
-      ref(database, 'donations'),
-      orderByChild('userId'),
-      equalTo(userId)
-    );
-
-    const unsubscribe = onValue(donationsQuery, (snapshot) => {
-      const donationsData = [];
-      
-      if (snapshot.exists()) {
-        snapshot.forEach((childSnapshot) => {
-          const donation = childSnapshot.val();
-          
-          donationsData.push({
-            id: childSnapshot.key,
-            donorName: donation.donorName || "غير معروف",
-            bloodType: donation.bloodType || "غير محدد",
-            location: donation.location || "غير محدد",
-            date: donation.date || new Date().toISOString(),
-            time: donation.time || "غير محدد",
-            status: donation.status || "معلقة",
-            urgency: donation.urgency || "عادي",
-            ticketCode: donation.ticketCode || "غير متوفر"
-          });
-        });
-
-        // Sort by date (newest first)
-        donationsData.sort((a, b) => new Date(b.date) - new Date(a.date));
-      }
-
-      setDonations(donationsData);
-      setLoading(false);
-      setRefreshing(false);
-    }, (error) => {
-      console.error("Error fetching donations:", error);
-      setLoading(false);
-      setRefreshing(false);
-    });
-
-    return unsubscribe;
-  };
-
-  useEffect(() => {
-    const unsubscribe = fetchDonations();
-    return () => unsubscribe();
-  }, [userId]);
+  const { rows, loading, refreshing, refresh, error } = useLiveList('donations', 'userId', userId);
+  const donations = [...rows].sort((a, b) =>
+    (b.createdAt || Date.parse(b.date) || 0) - (a.createdAt || Date.parse(a.date) || 0));
 
   const handleCancelAppointment = (donationId) => {
     Alert.alert(
@@ -87,8 +34,8 @@ export default function DonationsScreen({ navigation }) {
           text: "تراجع",
           style: "cancel"
         },
-        { 
-          text: "تأكيد الإلغاء", 
+        {
+          text: "تأكيد الإلغاء",
           onPress: () => cancelDonation(donationId),
           style: "destructive"
         }
@@ -109,18 +56,19 @@ export default function DonationsScreen({ navigation }) {
 
   const getStatusColor = (status) => {
     switch(status) {
-      case 'approved': return '#4CAF50';
-      case 'Rejected': return '#FF5722';
-      case 'pending': return '#FFC107';
+      case 'approved': return '#14734e';
+      case 'rejected':
+      case 'Rejected': return '#b02946';
+      case 'pending': return '#925006';
       default: return '#607D8B';
     }
   };
 
   const getUrgencyColor = (urgency) => {
     switch(urgency) {
-      case 'عاجل جدًا': return '#f44336';
-      case 'عاجل': return '#ff9800';
-      case 'عادي': return '#4caf50';
+      case 'عاجل جدًا': return '#b02946';
+      case 'عاجل': return '#99520a';
+      case 'عادي': return '#14734e';
       default: return '#607d8b';
     }
   };
@@ -129,10 +77,10 @@ export default function DonationsScreen({ navigation }) {
     if (!dateString) {
       return "غير محدد";
     }
-    
+
     const parsedDate = moment(dateString);
     if (!parsedDate.isValid()) {
-      return moment().format('DD MMMM YYYY، h:mm a');
+      return 'غير محدد';
     }
 
     return parsedDate.format('DD MMMM YYYY، h:mm a');
@@ -144,42 +92,42 @@ export default function DonationsScreen({ navigation }) {
         <View style={[styles.urgencyBadge, {backgroundColor: getUrgencyColor(item.urgency)}]}>
           <Text style={styles.urgencyText}>{item.urgency}</Text>
         </View>
-        <Text style={styles.dateText}>{formatDate(item.date)}</Text>
+        <Text style={styles.dateText}>{formatDate(item.createdAt || item.date)}</Text>
       </View>
-      
+
       <View style={styles.cardBody}>
         <View style={styles.infoRow}>
-          <Ionicons name="person" size={18} color="#075eec" />
+          <Ionicons name="person" size={18} color="#096980" />
           <Text style={styles.infoText}>المتبرع: {item.donorName}</Text>
         </View>
-        
+
         <View style={styles.infoRow}>
-          <Ionicons name="water" size={18} color="#075eec" />
+          <Ionicons name="water" size={18} color="#096980" />
           <Text style={styles.infoText}>فصيلة الدم: {item.bloodType}</Text>
         </View>
-        
+
         <View style={styles.infoRow}>
-          <Ionicons name="location" size={18} color="#075eec" />
+          <Ionicons name="location" size={18} color="#096980" />
           <Text style={styles.infoText}>المكان: {item.location}</Text>
         </View>
-        
+
         <View style={styles.infoRow}>
-          <Ionicons name="time" size={18} color="#075eec" />
+          <Ionicons name="time" size={18} color="#096980" />
           <Text style={styles.infoText}>الوقت: {item.time}</Text>
         </View>
-        
+
         <View style={styles.infoRow}>
-          <Ionicons name="barcode" size={18} color="#075eec" />
+          <Ionicons name="barcode" size={18} color="#096980" />
           <Text style={styles.infoText}>رقم التذكرة: {item.ticketCode}</Text>
         </View>
-        
+
         <View style={[styles.statusBadge, {backgroundColor: getStatusColor(item.status)}]}>
-          <Text style={styles.statusText}>الحالة: {item.status}</Text>
+          <Text style={styles.statusText}>الحالة: {({ pending: 'قيد المراجعة', approved: 'مقبول', rejected: 'مرفوض', Rejected: 'مرفوض' })[item.status] || item.status || 'غير محددة'}</Text>
         </View>
       </View>
 
       {item.status === 'pending' && (
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.cancelButton}
           onPress={() => handleCancelAppointment(item.id)}
         >
@@ -193,7 +141,7 @@ export default function DonationsScreen({ navigation }) {
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#075eec" />
+        <ActivityIndicator size="large" color="#096980" />
       </View>
     );
   }
@@ -207,13 +155,13 @@ export default function DonationsScreen({ navigation }) {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={fetchDonations}
+            onRefresh={refresh}
           />
         }
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <Ionicons name="water" size={60} color="#ddd" />
-            <Text style={styles.emptyText}>لا توجد تبرعات مسجلة</Text>
+            <Text style={styles.emptyText}>{error ? 'تعذّر تحميل السجل. اسحب للتحديث.' : 'لا توجد تبرعات مسجلة'}</Text>
           </View>
         }
         contentContainerStyle={donations.length === 0 && styles.emptyListContainer}
@@ -225,7 +173,7 @@ export default function DonationsScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#f3f6fa',
     padding: 15,
   },
   loadingContainer: {

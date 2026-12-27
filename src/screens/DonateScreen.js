@@ -1,85 +1,37 @@
-import React, { useContext } from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
-import { UserContext } from "../context/UserContext";
+import React, { useContext } from 'react';
+import { View, Text, ScrollView, ActivityIndicator } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { UserContext } from '../context/UserContext';
+import useLiveList from '../context/useLiveList';
+import { MenuRow } from '../components/WareedMenu';
+import { colors, ui } from '../styles/wareed';
+
+
+const priorities = [['عاجل جدًا', colors.red], ['عاجل', '#99520a'], ['عادي', colors.primary]];
 
 export default function DonateScreen({ navigation }) {
   const { userName } = useContext(UserContext);
-
+  const cases = useLiveList('donationCases');
   return (
-    <View style={styles.container}>
-      <Text style={styles.header}>حالات التبرع بالدم في حفر الباطن</Text>
-
-      <Text style={styles.greeting}>مرحباً، {userName ? userName : "الزائر"}!</Text>
-
-      <TouchableOpacity
-        style={[styles.button, { backgroundColor: 'red' }]}
-        onPress={() => navigation.navigate('UrgencyDetailsScreen', { urgency: 'عاجل جدًا' })}
-      >
-        <Text style={styles.buttonText}>عاجل جدًا</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        style={[styles.button, { backgroundColor: 'orange' }]}
-        onPress={() => navigation.navigate('UrgencyDetailsScreen', { urgency: 'عاجل' })}
-      >
-        <Text style={styles.buttonText}>عاجل</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        style={[styles.button, { backgroundColor: 'green' }]}
-        onPress={() => navigation.navigate('UrgencyDetailsScreen', { urgency: 'عادي' })}
-      >
-        <Text style={styles.buttonText}>عادي</Text>
-      </TouchableOpacity>
-
-      {/* Hint Section at the bottom */}
-      <View style={styles.hintContainer}>
-        <Text style={styles.hintText}>
-          المنشئات الصحية الحكومية تفتح التبرعات من 8 صباحا حتى 4 مساءًا.{"\n"}
-        </Text>
+    <ScrollView contentContainerStyle={ui.page}>
+      <View style={ui.hero}>
+        <Ionicons name="water" color={colors.cyan} size={34} />
+        <Text style={ui.title}>{userName ? 'مرحبًا، ' + userName : 'مرحبًا بك'}</Text>
+        <Text style={ui.sub}>اختر درجة الاستعجال لعرض حالات التبرع في حفر الباطن وحجز موعد.</Text>
       </View>
-    </View>
+      <Text style={ui.heading}>عدد الحالات حسب الأولوية</Text>
+      {priorities.map(([urgency, color]) => (
+        <MenuRow key={urgency} label={urgency} icon="water-outline"
+          onPress={() => navigation.navigate('UrgencyDetailsScreen', { urgency })}>
+          {cases.loading ? <ActivityIndicator /> : <Text style={[ui.count, { color }]}>
+            {cases.error ? '—' : cases.rows.filter(item => item.urgency === urgency).length}
+          </Text>}
+          <Ionicons name="chevron-back" color={colors.muted} size={18} />
+        </MenuRow>
+      ))}
+      {cases.error && <MenuRow icon="refresh" label="تعذّر تحميل الأعداد، أعد المحاولة" onPress={cases.refresh} />}
+      <Text style={ui.heading}>مواعيدي</Text>
+      <MenuRow icon="calendar-outline" label="عرض سجل التبرعات" onPress={() => navigation.navigate('DonationsScreen')} />
+    </ScrollView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 20,
-    backgroundColor: '#f9f9f9',
-  },
-  header: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    textAlign: 'center',
-    marginBottom: 30,
-  },
-  greeting: {
-    fontSize: 18,
-    textAlign: 'center',
-    marginBottom: 20,
-    color: '#333',
-  },
-  button: {
-    padding: 15,
-    marginBottom: 15,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  buttonText: {
-    fontSize: 18,
-    color: '#fff',
-  },
-  hintContainer: {
-    marginTop: 30,
-    padding: 10,
-    backgroundColor: "#f0f0f0",
-    borderRadius: 8,
-  },
-  hintText: {
-    fontSize: 16,
-    textAlign: 'center',
-    color: '#333',
-    fontWeight: 'bold',
-  },
-});

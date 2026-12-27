@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useContext, useRef } from 'react';
-import { 
-  View, 
-  Text, 
-  StyleSheet, 
-  TouchableOpacity, 
-  TextInput, 
-  ScrollView, 
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  TextInput,
+  ScrollView,
   Alert,
   Modal,
   KeyboardAvoidingView,
@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { UserContext } from '../context/UserContext';
 import { Ionicons } from '@expo/vector-icons';
-import { getDatabase, ref, push, set, onValue, remove } from 'firebase/database';
+import { update, ref, push, set, onValue, remove } from 'firebase/database';
 import { database } from '../firebase/firebaseConfig';
 
 const CaseManagementScreen = ({ navigation }) => {
@@ -37,18 +37,18 @@ const CaseManagementScreen = ({ navigation }) => {
     }
 
     const casesRef = ref(database, 'donationCases');
-    onValue(casesRef, (snapshot) => {
+    return onValue(casesRef, (snapshot) => {
       const casesData = [];
       if (snapshot.exists()) {
         snapshot.forEach((child) => {
           casesData.push({
-            id: child.key,
-            ...child.val()
+            ...child.val(),
+            id: child.key
           });
         });
       }
       setCases(casesData);
-    });
+    }, () => Alert.alert('تعذّر تحميل الحالات', 'تحقق من الاتصال وصلاحيات الحساب.'));
   }, [isAdmin]);
 
   const handleAddCase = () => {
@@ -79,8 +79,8 @@ const CaseManagementScreen = ({ navigation }) => {
       "هل أنت متأكد من حذف هذه الحالة؟",
       [
         { text: "إلغاء", style: "cancel" },
-        { 
-          text: "حذف", 
+        {
+          text: "حذف",
           onPress: () => {
             const caseRef = ref(database, `donationCases/${caseId}`);
             remove(caseRef)
@@ -94,17 +94,23 @@ const CaseManagementScreen = ({ navigation }) => {
   };
 
   const saveCase = () => {
-    if (!currentCase.bloodType || !currentCase.location || !currentCase.description) {
+    if (!/^(A|B|AB|O)[+-]$/.test(currentCase.bloodType.trim().toUpperCase())) {
+      Alert.alert("تحقق من فصيلة الدم", "أدخل فصيلة مع علامة الموجب أو السالب مثل O+");
+      return;
+    }
+    if (!currentCase.bloodType || !currentCase.location.trim() || !currentCase.description.trim()) {
       Alert.alert("خطأ", "الرجاء تعبئة جميع الحقول");
       return;
     }
 
     const casesRef = ref(database, 'donationCases');
-    
+
+    const payload = { ...currentCase, bloodType: currentCase.bloodType.trim().toUpperCase(),
+      location: currentCase.location.trim(), description: currentCase.description.trim() };
     if (editingCase) {
       // Update existing case
       const caseRef = ref(database, `donationCases/${editingCase.id}`);
-      set(caseRef, currentCase)
+      update(caseRef, payload)
         .then(() => {
           Alert.alert("تم التحديث", "تم تحديث الحالة بنجاح");
           setIsModalVisible(false);
@@ -113,7 +119,7 @@ const CaseManagementScreen = ({ navigation }) => {
     } else {
       // Add new case
       const newCaseRef = push(casesRef);
-      set(newCaseRef, currentCase)
+      set(newCaseRef, payload)
         .then(() => {
           Alert.alert("تم الإضافة", "تم إضافة الحالة بنجاح");
           setIsModalVisible(false);
@@ -124,21 +130,15 @@ const CaseManagementScreen = ({ navigation }) => {
 
   const getUrgencyColor = (urgency) => {
     switch (urgency) {
-      case 'عاجل جدًا': return '#f44336';
-      case 'عاجل': return '#ff9800';
-      case 'عادي': return '#4caf50';
+      case 'عاجل جدًا': return '#b02946';
+      case 'عاجل': return '#99520a';
+      case 'عادي': return '#14734e';
       default: return '#9e9e9e';
     }
   };
 
   return (
     <View style={styles.container}>
-      <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-        <Ionicons name="arrow-back" size={30} color="#075eec" />
-      </TouchableOpacity>
-
-      <Text style={styles.header}>إدارة حالات التبرع</Text>
-
       <TouchableOpacity style={styles.addButton} onPress={handleAddCase}>
         <Ionicons name="add" size={24} color="#fff" />
         <Text style={styles.addButtonText}>إضافة حالة جديدة</Text>
@@ -148,16 +148,16 @@ const CaseManagementScreen = ({ navigation }) => {
         {cases.map((caseItem) => (
           <View key={caseItem.id} style={styles.caseCard}>
             <View style={styles.caseHeader}>
-              <Text style={[styles.urgencyText, { 
-                backgroundColor: getUrgencyColor(caseItem.urgency) 
+              <Text style={[styles.urgencyText, {
+                backgroundColor: getUrgencyColor(caseItem.urgency)
               }]}>
                 {caseItem.urgency}
               </Text>
               <View style={styles.caseActions}>
-                <TouchableOpacity onPress={() => handleEditCase(caseItem)}>
-                  <Ionicons name="create" size={20} color="#075eec" />
+                <TouchableOpacity accessibilityLabel="تعديل الحالة" hitSlop={8} onPress={() => handleEditCase(caseItem)}>
+                  <Ionicons name="create" size={20} color="#096980" />
                 </TouchableOpacity>
-                <TouchableOpacity onPress={() => handleDeleteCase(caseItem.id)}>
+                <TouchableOpacity accessibilityLabel="حذف الحالة" hitSlop={8} onPress={() => handleDeleteCase(caseItem.id)}>
                   <Ionicons name="trash" size={20} color="#f44336" />
                 </TouchableOpacity>
               </View>
@@ -236,13 +236,13 @@ const CaseManagementScreen = ({ navigation }) => {
               />
 
               <View style={styles.modalButtons}>
-                <TouchableOpacity 
+                <TouchableOpacity
                   style={styles.cancelButton}
                   onPress={() => setIsModalVisible(false)}
                 >
                   <Text style={styles.cancelButtonText}>إلغاء</Text>
                 </TouchableOpacity>
-                <TouchableOpacity 
+                <TouchableOpacity
                   style={styles.saveButton}
                   onPress={saveCase}
                 >
@@ -261,7 +261,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     padding: 16,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#f3f6fa',
   },
   backButton: {
     alignSelf: 'flex-start',
@@ -276,7 +276,7 @@ const styles = StyleSheet.create({
   },
   addButton: {
     flexDirection: 'row',
-    backgroundColor: '#075eec',
+    backgroundColor: '#096980',
     padding: 12,
     borderRadius: 8,
     alignItems: 'center',
@@ -374,8 +374,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   selectedUrgency: {
-    borderColor: '#075eec',
-    backgroundColor: '#e3f2fd',
+    borderColor: '#096980',
+    backgroundColor: '#e1f5fa',
   },
   urgencyOptionText: {
     fontSize: 14,

@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, Text, ActivityIndicator, TouchableOpacity } from 'react-native';
+import React, { useEffect, useState, useRef } from 'react';
+import { View, ScrollView, StyleSheet, Text, ActivityIndicator, TouchableOpacity } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,7 +9,7 @@ const HAFAR_HOSPITALS = [
   {
     id: 1,
     name: 'مستشفى حفر الباطن العام',
-    latitude: 28.4321, 
+    latitude: 28.4321,
     longitude: 45.9632,
     address: 'حي الملك فهد، حفر الباطن'
   },
@@ -41,9 +41,9 @@ const getDistance = (lat1, lon1, lat2, lon2) => {
   const R = 6371; // Earth radius in km
   const dLat = (lat2 - lat1) * Math.PI / 180;
   const dLon = (lon2 - lon1) * Math.PI / 180;
-  const a = 
+  const a =
     Math.sin(dLat/2) * Math.sin(dLat/2) +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
+    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
     Math.sin(dLon/2) * Math.sin(dLon/2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
   return R * c;
@@ -56,11 +56,22 @@ export default function HafarHospitalsMap() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const map = useRef(null);
+  const [attempt, setAttempt] = useState(0);
+  const [browse, setBrowse] = useState(false);
+  function choose(hospital) {
+    setSelectedHospital(hospital);
+    map.current?.animateToRegion({ latitude: hospital.latitude, longitude: hospital.longitude,
+      latitudeDelta: 0.016, longitudeDelta: 0.016 }, 350);
+  }
+
   useEffect(() => {
+    let active = true;
     (async () => {
       try {
         // Request location permission
         let { status } = await Location.requestForegroundPermissionsAsync();
+        if (!active) return;
         if (status !== 'granted') {
           setError('السماح بالوصول للموقع مطلوب لعرض المستشفيات القريبة');
           return;
@@ -68,6 +79,7 @@ export default function HafarHospitalsMap() {
 
         // Get current location
         let { coords } = await Location.getCurrentPositionAsync({});
+        if (!active) return;
         const userLocation = {
           latitude: coords.latitude,
           longitude: coords.longitude,
@@ -97,30 +109,37 @@ export default function HafarHospitalsMap() {
         setError('حدث خطأ في تحديد موقعك في حفر الباطن');
         console.error(err);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     })();
-  }, []);
+    return () => { active = false; };
+  }, [attempt]);
 
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#075eec" />
+        <ActivityIndicator size="large" color="#096980" />
         <Text style={styles.loadingText}>جاري البحث عن مستشفيات حفر الباطن القريبة...</Text>
       </View>
     );
   }
 
-  if (error) {
+  if (error && !browse) {
     return (
       <View style={styles.errorContainer}>
         <Ionicons name="warning" size={40} color="#f44336" />
         <Text style={styles.errorText}>{error}</Text>
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.retryButton}
-          onPress={() => setLoading(true)}
+          onPress={() => { setLoading(true); setError(''); setAttempt(n => n + 1); }}
         >
           <Text style={styles.retryText}>حاول مرة أخرى</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.retryButton} onPress={() => {
+          setNearestHospitals(HAFAR_HOSPITALS);
+          setBrowse(true);
+        }}>
+          <Text style={styles.retryText}>تصفح المستشفيات بدون موقعي</Text>
         </TouchableOpacity>
       </View>
     );
@@ -128,24 +147,17 @@ export default function HafarHospitalsMap() {
 
   return (
     <View style={styles.container}>
-      {location && (
+      {(location || browse) && (
         <MapView
-          style={styles.map}
+          ref={map} style={styles.map}
           initialRegion={{
-            ...location,
+            ...(location || HAFAR_HOSPITALS[0]),
             latitudeDelta: 0.1,
             longitudeDelta: 0.1,
           }}
-          showsUserLocation={true}
-          showsMyLocationButton={true}
+          showsUserLocation={!!location}
+          showsMyLocationButton={!!location}
         >
-          {/* User Location */}
-          <Marker coordinate={location} title="موقعك الحالي في حفر الباطن">
-            <View style={styles.userMarker}>
-              <Ionicons name="person" size={24} color="#075eec" />
-            </View>
-          </Marker>
-
           {/* Hafar Al-Batin Hospitals */}
           {nearestHospitals.map(hospital => (
             <Marker
@@ -155,8 +167,8 @@ export default function HafarHospitalsMap() {
                 longitude: hospital.longitude
               }}
               title={hospital.name}
-              description={`${hospital.address} (${hospital.distance.toFixed(1)} كم)`}
-              onPress={() => setSelectedHospital(hospital)}
+              description={hospital.address}
+              onPress={() => choose(hospital)}
             >
               <View style={[
                 styles.hospitalMarker,
@@ -168,7 +180,7 @@ export default function HafarHospitalsMap() {
           ))}
 
           {/* Line to selected hospital */}
-          {selectedHospital && (
+          {location && selectedHospital && (
             <Polyline
               coordinates={[
                 location,
@@ -186,9 +198,9 @@ export default function HafarHospitalsMap() {
       )}
 
       {/* Hospital Selection Panel */}
-      <View style={styles.hospitalsPanel}>
+      <ScrollView style={styles.hospitalsPanel} contentContainerStyle={{ padding: 15, paddingBottom: 30 }}>
         <Text style={styles.panelTitle}>مستشفيات حفر الباطن</Text>
-        
+
         {nearestHospitals.map(hospital => (
           <TouchableOpacity
             key={hospital.id}
@@ -196,19 +208,19 @@ export default function HafarHospitalsMap() {
               styles.hospitalItem,
               selectedHospital?.id === hospital.id && styles.selectedHospitalItem
             ]}
-            onPress={() => setSelectedHospital(hospital)}
+            onPress={() => choose(hospital)}
           >
             <Ionicons name="medical" size={20} color="#f44336" />
             <View style={styles.hospitalInfo}>
               <Text style={styles.hospitalName}>{hospital.name}</Text>
               <Text style={styles.hospitalAddress}>{hospital.address}</Text>
               <Text style={styles.hospitalDistance}>
-                {hospital.distance.toFixed(1)} كم من موقعك
+                {location ? hospital.distance.toFixed(1) + ' كم تقريبًا بخط مستقيم' : 'عرض على الخريطة'}
               </Text>
             </View>
           </TouchableOpacity>
         ))}
-      </View>
+      </ScrollView>
     </View>
   );
 }
@@ -216,7 +228,7 @@ export default function HafarHospitalsMap() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f3f6fa',
   },
   map: {
     flex: 1,
@@ -225,7 +237,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#f3f6fa',
   },
   loadingText: {
     marginTop: 10,
@@ -238,7 +250,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#f3f6fa',
   },
   errorText: {
     fontSize: 16,
@@ -248,7 +260,7 @@ const styles = StyleSheet.create({
   },
   retryButton: {
     marginTop: 20,
-    backgroundColor: '#075eec',
+    backgroundColor: '#096980',
     padding: 12,
     borderRadius: 8,
   },
@@ -261,7 +273,7 @@ const styles = StyleSheet.create({
     padding: 5,
     borderRadius: 20,
     borderWidth: 2,
-    borderColor: '#075eec',
+    borderColor: '#096980',
   },
   hospitalMarker: {
     backgroundColor: '#f44336',
@@ -275,13 +287,10 @@ const styles = StyleSheet.create({
     transform: [{ scale: 1.2 }],
   },
   hospitalsPanel: {
-    position: 'absolute',
-    bottom: 20,
-    left: 20,
-    right: 20,
+    flexGrow: 0,
     backgroundColor: '#fff',
     borderRadius: 12,
-    padding: 15,
+    padding: 0,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.2,
@@ -303,12 +312,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 8,
     marginBottom: 8,
-    backgroundColor: '#f9f9f9',
+    backgroundColor: '#f3f6fa',
   },
   selectedHospitalItem: {
-    backgroundColor: '#e3f2fd',
+    backgroundColor: '#e1f5fa',
     borderWidth: 1,
-    borderColor: '#075eec',
+    borderColor: '#096980',
   },
   hospitalInfo: {
     flex: 1,
@@ -327,7 +336,7 @@ const styles = StyleSheet.create({
   },
   hospitalDistance: {
     fontSize: 12,
-    color: '#075eec',
+    color: '#096980',
     textAlign: 'right',
     marginTop: 3,
   },

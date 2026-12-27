@@ -12,10 +12,10 @@ const UserContext = createContext({
   age: '',
   email: '',
   isAdmin: false,
-  
+
   // Status
   isLoading: true,
-  
+
   // Methods
   setUserId: () => {},
   setUserName: () => {},
@@ -58,24 +58,26 @@ export const UserProvider = ({ children }) => {
         userName: infoSnapshot?.val()?.name || '',
         bloodType: infoSnapshot?.val()?.bloodType || '',
         age: infoSnapshot?.val()?.age || '',
-        email: userSnapshot?.val()?.email || '',
-        isAdmin: userSnapshot?.val()?.isAdmin || false,
+        email: userSnapshot?.val()?.email || auth.currentUser?.email || '',
+        isAdmin: userSnapshot?.val()?.isAdmin === true,
         isLoading: false
       };
     } catch (error) {
       console.error("Error fetching user data:", error);
       return {
-        ...state,
+        userId, email: auth.currentUser?.email || '', userName: '', age: '', bloodType: '', isAdmin: false,
         isLoading: false
       };
     }
   };
 
   useEffect(() => {
+    let version = 0;
     const unsubscribe = auth.onAuthStateChanged(async (user) => {
+      const current = ++version;
       if (user) {
         const userData = await fetchUserData(user.uid);
-        setState(userData);
+        if (current === version) setState(userData);
       } else {
         setState({
           userId: null,
@@ -89,7 +91,7 @@ export const UserProvider = ({ children }) => {
       }
     });
 
-    return unsubscribe;
+    return () => { version++; unsubscribe(); };
   }, []);
 
   return (

@@ -1,11 +1,11 @@
-import React, { useState, useEffect, useContext } from "react";
-import { 
-  View, 
-  Text, 
-  FlatList, 
-  StyleSheet, 
-  TouchableOpacity, 
-  Modal, 
+import React, { useState, useRef, useContext } from "react";
+import {
+  View,
+  Text,
+  FlatList,
+  StyleSheet,
+  TouchableOpacity,
+  Modal,
   ScrollView,
   ActivityIndicator,
   RefreshControl,
@@ -13,15 +13,19 @@ import {
 } from "react-native";
 import { UserContext } from "../context/UserContext";
 import { Ionicons } from '@expo/vector-icons';
-import { getDatabase, ref, push, set, query, orderByChild, equalTo, onValue } from 'firebase/database';
+import { ref, push, set } from 'firebase/database';
 import { auth, database } from '../firebase/firebaseConfig';
+import useLiveList from '../context/useLiveList';
 import QRCode from 'react-native-qrcode-svg';
 
 export default function UrgencyDetailsScreen({ route, navigation }) {
   const { userName, bloodType } = useContext(UserContext);
   const { urgency } = route.params;
-  
-  const [donationRequests, setDonationRequests] = useState([]);
+
+  const { rows: donationRequests, loading, refreshing, refresh, error } =
+    useLiveList('donationCases', 'urgency', urgency);
+  const pending = useRef(false);
+  const [saving, setSaving] = useState(false);
   const [isTimeModalVisible, setIsTimeModalVisible] = useState(false);
   const [isTicketModalVisible, setIsTicketModalVisible] = useState(false);
   const [selectedRequest, setSelectedRequest] = useState(null);
@@ -30,59 +34,33 @@ export default function UrgencyDetailsScreen({ route, navigation }) {
   const [isBookingEnabled, setIsBookingEnabled] = useState(true);
   const [overrideClinicHours, setOverrideClinicHours] = useState(true);
   const [ticketDetails, setTicketDetails] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-
-  useEffect(() => {
-    const fetchDonationRequests = () => {
-      setRefreshing(true);
-      const requestsRef = ref(database, 'donationCases');
-      const queryRef = query(requestsRef, orderByChild('urgency'), equalTo(urgency));
-      
-      onValue(queryRef, (snapshot) => {
-        const requests = [];
-        if (snapshot.exists()) {
-          snapshot.forEach((child) => {
-            requests.push({
-              id: child.key,
-              ...child.val()
-            });
-          });
-        }
-        setDonationRequests(requests);
-        setLoading(false);
-        setRefreshing(false);
-      }, (error) => {
-        console.error("Error fetching requests:", error);
-        setLoading(false);
-        setRefreshing(false);
-      });
-    };
-
-    fetchDonationRequests();
-  }, [urgency]);
-
   const generateTicketCode = () => {
     return Math.random().toString(36).substr(2, 9).toUpperCase();
   };
 
-  const showTicketNotification = (time) => {
+  const showTicketNotification = async (time) => {
     const ticketCode = generateTicketCode();
     const request = selectedRequest;
-    
-    setTicketDetails({
-      donorName: userName,
-      ticketCode: ticketCode,
-      time: time,
-      location: request.location,
-      bloodType: bloodType,
-      urgency: request.urgency
-    });
-    
-    setIsTimeModalVisible(false);
-    setIsTicketModalVisible(true);
-    
-    saveDonationToFirebase(userName, ticketCode, bloodType, time, request);
+
+    if (pending.current || !request) return;
+    if (!donationRequests.some(item => item.id === request.id)) {
+      setIsTimeModalVisible(false);
+      Alert.alert('الحالة غير متاحة', 'اختر حالة أخرى من القائمة.');
+      return;
+    }
+    pending.current = true;
+    setSaving(true);
+    try {
+      await saveDonationToFirebase(userName, ticketCode, bloodType, time, request);
+      setTicketDetails({ donorName: userName, ticketCode, time, location: request.location, bloodType, urgency: request.urgency });
+      setIsTimeModalVisible(false);
+      setIsTicketModalVisible(true);
+    } catch {
+      Alert.alert('تعذّر الحجز', 'لم يتم تأكيد الموعد. حاول مرة أخرى.');
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
   };
 
   const saveDonationToFirebase = async (donorName, ticketCode, bloodType, time, request) => {
@@ -90,7 +68,7 @@ export default function UrgencyDetailsScreen({ route, navigation }) {
       const user = auth.currentUser;
       if (!user) throw new Error("User not authenticated");
 
-      const db = getDatabase();
+      const db = database;
       const donationsRef = ref(db, 'donations');
       const newDonationRef = push(donationsRef);
 
@@ -119,18 +97,18 @@ export default function UrgencyDetailsScreen({ route, navigation }) {
 
   const checkClinicHours = () => {
     const now = new Date();
-    
+
     // Convert to Saudi time (UTC+3)
     const saudiOffset = 3 * 60 * 60 * 1000;
     const saudiTime = new Date(now.getTime() + saudiOffset);
-    
+
     const currentHour = saudiTime.getUTCHours();
     const currentMinutes = saudiTime.getUTCMinutes();
-    
+
     // Clinic is open from 8:00 AM to 4:00 PM Saudi time
-    const isOpen = (currentHour > 8 || (currentHour === 8 && currentMinutes >= 0)) && 
+    const isOpen = (currentHour > 8 || (currentHour === 8 && currentMinutes >= 0)) &&
                   (currentHour < 16);
-    
+
     setIsClinicOpen(isOpen);
     return isOpen;
   };
@@ -139,36 +117,36 @@ export default function UrgencyDetailsScreen({ route, navigation }) {
     const now = new Date();
     const saudiOffset = 3 * 60 * 60 * 1000;
     const saudiTime = new Date(now.getTime() + saudiOffset);
-    
+
     let currentHour = saudiTime.getUTCHours();
     let currentMinutes = saudiTime.getUTCMinutes();
-    
+
     const slots = [];
     let startHour = Math.max(currentHour, 8);
     const endHour = 16;
     const interval = 20;
-    
+
     // Round up to next 20 minute interval
-    let firstSlotMinute = Math.ceil(currentMinutes / interval) * interval;
+    let firstSlotMinute = currentHour < 8 ? 0 : (Math.floor(currentMinutes / interval) + 1) * interval;
     if (firstSlotMinute >= 60) {
       firstSlotMinute = 0;
       startHour += 1;
     }
-  
+
     // Generate time slots in Saudi time
     for (let hour = startHour; hour < endHour; hour++) {
       const startMinute = hour === startHour ? firstSlotMinute : 0;
       const endMinute = 60;
-      
+
       for (let minute = startMinute; minute < endMinute; minute += interval) {
         const period = hour >= 12 ? 'مساءً' : 'صباحًا';
         const displayHour = hour > 12 ? hour - 12 : hour;
         const timeString = `${displayHour}:${minute < 10 ? '0' + minute : minute} ${period}`;
-        
+
         slots.push(timeString);
       }
     }
-    
+
     setAvailableSlots(slots);
   };
 
@@ -180,14 +158,14 @@ export default function UrgencyDetailsScreen({ route, navigation }) {
       return;
     }
     const isOpen = checkClinicHours();
-    
+
     if (!isOpen && !overrideClinicHours) {
       const now = new Date();
       const saudiOffset = 3 * 60 * 60 * 1000;
       const saudiTime = new Date(now.getTime() + saudiOffset);
-      
+
       Alert.alert(
-        "العيادة مغلقة", 
+        "العيادة مغلقة",
         `الوقت الحالي: ${saudiTime.getUTCHours()}:${saudiTime.getUTCMinutes().toString().padStart(2, '0')}\n` +
         "ساعات العمل من 8 صباحًا إلى 4 مساءً بتوقيت السعودية.\n" +
         "يرجى المحاولة خلال ساعات العمل.",
@@ -201,9 +179,9 @@ export default function UrgencyDetailsScreen({ route, navigation }) {
 
   const getUrgencyColor = (urgency) => {
     switch (urgency) {
-      case 'عاجل جدًا': return '#f44336';
-      case 'عاجل': return '#ff9800';
-      case 'عادي': return '#4caf50';
+      case 'عاجل جدًا': return '#b02946';
+      case 'عاجل': return '#99520a';
+      case 'عادي': return '#14734e';
       default: return '#9e9e9e';
     }
   };
@@ -211,7 +189,7 @@ export default function UrgencyDetailsScreen({ route, navigation }) {
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#075eec" />
+        <ActivityIndicator size="large" color="#096980" />
       </View>
     );
   }
@@ -219,7 +197,7 @@ export default function UrgencyDetailsScreen({ route, navigation }) {
   return (
     <View style={styles.container}>
       <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-        <Ionicons name="arrow-back" size={30} color="#075eec" />
+        <Ionicons name="arrow-back" size={30} color="#096980" />
       </TouchableOpacity>
 
       <Text style={styles.header}>طلبات التبرع ({urgency})</Text>
@@ -227,7 +205,7 @@ export default function UrgencyDetailsScreen({ route, navigation }) {
       <Text style={styles.clinicHours}>
         ساعات العمل: 8 صباحًا - 4 مساءً (توقيت السعودية)
       </Text>
-      
+
       <FlatList
         data={donationRequests}
         keyExtractor={(item) => item.id}
@@ -251,30 +229,14 @@ export default function UrgencyDetailsScreen({ route, navigation }) {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => {
-              const requestsRef = ref(database, 'donationCases');
-              const queryRef = query(requestsRef, orderByChild('urgency'), equalTo(urgency));
-              onValue(queryRef, (snapshot) => {
-                const requests = [];
-                if (snapshot.exists()) {
-                  snapshot.forEach((child) => {
-                    requests.push({
-                      id: child.key,
-                      ...child.val()
-                    });
-                  });
-                }
-                setDonationRequests(requests);
-                setRefreshing(false);
-              });
-            }}
+            onRefresh={refresh}
           />
         }
         ListEmptyComponent={
           !loading && (
             <View style={styles.emptyContainer}>
               <Ionicons name="water" size={60} color="#ddd" />
-              <Text style={styles.emptyText}>لا توجد حالات متاحة حالياً</Text>
+              <Text style={styles.emptyText}>{error ? 'تعذّر تحميل الحالات. اسحب للتحديث.' : 'لا توجد حالات متاحة حاليًا'}</Text>
             </View>
           )
         }
@@ -285,7 +247,7 @@ export default function UrgencyDetailsScreen({ route, navigation }) {
         visible={isTimeModalVisible}
         transparent={true}
         animationType="slide"
-        onRequestClose={() => setIsTimeModalVisible(false)}
+        onRequestClose={() => !saving && setIsTimeModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
           <View style={styles.timeModalContainer}>
@@ -294,13 +256,13 @@ export default function UrgencyDetailsScreen({ route, navigation }) {
               <Ionicons name="location" size={16} /> {selectedRequest?.location}
             </Text>
             <Text style={styles.timezoneTextModal}>التوقيت: توقيت السعودية</Text>
-            
+
             {availableSlots.length > 0 ? (
               <ScrollView contentContainerStyle={styles.timeSlotsContainer}>
                 {availableSlots.map((time, index) => (
                   <TouchableOpacity
                     key={`time-${index}`}
-                    style={styles.timeSlotButton}
+                    disabled={saving} style={styles.timeSlotButton}
                     onPress={() => showTicketNotification(time)}
                   >
                     <Text style={styles.timeSlotText}>{time}</Text>
@@ -313,9 +275,9 @@ export default function UrgencyDetailsScreen({ route, navigation }) {
 
             <TouchableOpacity
               style={[styles.modalButton, styles.cancelButton]}
-              onPress={() => setIsTimeModalVisible(false)}
+              disabled={saving} onPress={() => setIsTimeModalVisible(false)}
             >
-              <Text style={styles.modalButtonText}>إلغاء</Text>
+              <Text style={styles.modalButtonText}>{saving ? 'جارٍ الحجز…' : 'إلغاء'}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -334,56 +296,56 @@ export default function UrgencyDetailsScreen({ route, navigation }) {
         <View style={styles.ticketModalOverlay}>
           <View style={styles.ticketContainer}>
             <View style={styles.ticketHeader}>
-              <Text style={styles.ticketTitle}>تذكرة التبرع بالدم</Text>
+              <Text style={styles.ticketTitle}>طلب تبرع قيد المراجعة</Text>
               <Ionicons name="checkmark-circle" size={40} color="#4CAF50" />
             </View>
-            
+
             <View style={styles.ticketQRContainer}>
               <QRCode
-                value={ticketDetails?.ticketCode}
+                value={ticketDetails?.ticketCode || ' '}
                 size={150}
                 color="#000"
                 backgroundColor="#fff"
               />
             </View>
-            
+
             <View style={styles.ticketDetails}>
               <View style={styles.ticketRow}>
                 <Ionicons name="person" size={20} color="#555" />
                 <Text style={styles.ticketText}>المتبرع: {ticketDetails?.donorName}</Text>
               </View>
-              
+
               <View style={styles.ticketRow}>
                 <Ionicons name="ticket" size={20} color="#555" />
                 <Text style={styles.ticketText}>رقم التذكرة: {ticketDetails?.ticketCode}</Text>
               </View>
-              
+
               <View style={styles.ticketRow}>
                 <Ionicons name="time" size={20} color="#555" />
                 <Text style={styles.ticketText}>الوقت: {ticketDetails?.time}</Text>
               </View>
-              
+
               <View style={styles.ticketRow}>
                 <Ionicons name="location" size={20} color="#555" />
                 <Text style={styles.ticketText}>المكان: {ticketDetails?.location}</Text>
               </View>
-              
+
               <View style={styles.ticketRow}>
                 <Ionicons name="water" size={20} color="#555" />
                 <Text style={styles.ticketText}>فصيلة الدم: {ticketDetails?.bloodType}</Text>
               </View>
-              
+
               <View style={styles.ticketRow}>
                 <Ionicons name="alert-circle" size={20} color="#555" />
                 <Text style={styles.ticketText}>الأولوية: {ticketDetails?.urgency}</Text>
               </View>
             </View>
-            
+
             <View style={styles.ticketFooter}>
               <Text style={styles.ticketNote}>يرجى إحضار الهوية الوطنية عند الحضور</Text>
               <Text style={styles.ticketNote}>هذه التذكرة صالحة ليوم واحد فقط</Text>
             </View>
-            
+
             <TouchableOpacity
               style={styles.ticketCloseButton}
               onPress={() => {
@@ -404,13 +366,13 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     padding: 16,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#f3f6fa',
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#f3f6fa',
   },
   emptyContainer: {
     flex: 1,
@@ -498,7 +460,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   donateButtonText: {
-    color: '#075eec',
+    color: '#096980',
     fontWeight: 'bold',
     fontSize: 16,
   },
@@ -544,7 +506,7 @@ const styles = StyleSheet.create({
     width: '30%',
     padding: 12,
     margin: 5,
-    backgroundColor: '#075eec',
+    backgroundColor: '#096980',
     borderRadius: 8,
     alignItems: 'center',
   },

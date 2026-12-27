@@ -1,276 +1,78 @@
-import React, { useState, useContext } from "react";
-import { View, Text, StyleSheet, Switch, TouchableOpacity, Alert, I18nManager } from "react-native";
-import { useNavigation } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
-import { UserContext } from "../context/UserContext";
+import React, { useEffect, useState } from 'react';
+import { ScrollView, View, Text, Switch, Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getAuth, deleteUser } from "firebase/auth"; // استيراد دالة حذف الحساب
+import { deleteUser } from 'firebase/auth';
+import { auth } from '../firebase/firebaseConfig';
+import { MenuRow, logout } from '../components/WareedMenu';
+import { colors, ui } from '../styles/wareed';
 
-export default function SettingsScreen() {
-  const navigation = useNavigation();
-  const { setLanguage: setAppLanguage } = useContext(UserContext);
-  const [isNotificationsEnabled, setIsNotificationsEnabled] = useState(false);
-  const [currentLanguage, setCurrentLanguage] = useState(I18nManager.isRTL ? "العربية" : "English");
+export default function SettingsScreen({ navigation }) {
+  const [notifications, setNotifications] = useState(false);
+  const [language, setLanguage] = useState('ar');
+  const [ready, setReady] = useState(false);
+  const key = 'notifications:' + auth.currentUser?.uid;
 
-  // Toggle Notifications
-  const toggleNotifications = () => setIsNotificationsEnabled(previousState => !previousState);
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.multiGet([key, 'appLanguage']).then(([[, enabled], [, lang]]) => {
+      if (!active) return;
+      setNotifications(enabled === 'true');
+      setLanguage(lang === 'en' ? 'en' : 'ar');
+    }).catch(() => Alert.alert('تعذّر قراءة التفضيلات'))
+      .finally(() => { if (active) setReady(true); });
+    return () => { active = false; };
+  }, [key]);
 
-  // Handle Language Change
-  const changeLanguage = async () => {
-    const newLanguage = currentLanguage === "العربية" ? "English" : "العربية";
-    
+  async function save(name, value, apply) {
     try {
-      // Save language preference
-      await AsyncStorage.setItem('appLanguage', newLanguage === "العربية" ? "ar" : "en");
-      
-      // Update context
-      setAppLanguage(newLanguage === "العربية" ? "ar" : "en");
-      
-      // Update local state
-      setCurrentLanguage(newLanguage);
-      
-      // Force RTL/LTR layout change
-      if (newLanguage === "العربية") {
-        I18nManager.forceRTL(true);
-      } else {
-        I18nManager.forceRTL(false);
-      }
-      
-      Alert.alert(
-        "تم تغيير اللغة",
-        "سيتم تطبيق تغيير اللغة بعد إعادة تشغيل التطبيق",
-        [{ text: "حسناً" }]
-      );
-    } catch (error) {
-      console.error("Error saving language preference:", error);
+      await AsyncStorage.setItem(name, String(value));
+      apply(value);
+    } catch {
+      Alert.alert('تعذّر حفظ التفضيل');
     }
-  };
+  }
 
-  // Handle Sign Out
-  const handleSignOut = () => {
-    Alert.alert(
-      "تسجيل الخروج", 
-      "هل أنت متأكد أنك تريد تسجيل الخروج؟",
-      [
-        { 
-          text: "إلغاء",
-          style: "cancel" 
-        },
-        { 
-          text: "تسجيل الخروج", 
-          onPress: () => navigation.replace('SignIn'),
-          style: "destructive" 
-        },
-      ]
-    );
-  };
-
-  // Handle Delete Account
-  const handleDeleteAccount = () => {
-    Alert.alert(
-      "حذف الحساب", 
-      "هل أنت متأكد أنك تريد حذف حسابك؟ سيتم حذف جميع بياناتك بشكل دائم.",
-      [
-        { 
-          text: "إلغاء",
-          style: "cancel" 
-        },
-        { 
-          text: "حذف الحساب", 
-          onPress: async () => await deleteAccount(),
-          style: "destructive" 
-        },
-      ]
-    );
-  };
-
-  // Function to delete user account
-  const deleteAccount = async () => {
-    const auth = getAuth(); // Get current user authentication
-    const user = auth.currentUser; // Get current signed-in user
-
-    if (user) {
-      try {
-        // Delete the user
-        await deleteUser(user);
-        Alert.alert("تم حذف الحساب", "تم حذف حسابك بنجاح.");
-        // Redirect to SignIn page after deletion
-        navigation.replace('SignIn');
-      } catch (error) {
-        Alert.alert("خطأ", "تعذر حذف الحساب. الرجاء المحاولة لاحقاً.");
-        console.error("Error deleting user:", error);
-      }
-    } else {
-      Alert.alert("خطأ", "لم يتم العثور على المستخدم الحالي.");
-    }
-  };
+  function confirmDelete() {
+    Alert.alert('حذف حساب الدخول', 'ستفقد إمكانية تسجيل الدخول. هذا الإجراء لا يحذف سجلات التبرعات أو بيانات ملفك من قاعدة البيانات.', [
+      { text: 'إلغاء', style: 'cancel' },
+      { text: 'حذف حساب الدخول', style: 'destructive', onPress: async () => {
+        try {
+          await deleteUser(auth.currentUser);
+          navigation.getParent().reset({ index: 0, routes: [{ name: 'SignIn' }] });
+        } catch {
+          Alert.alert('تعذّر حذف الحساب', 'سجّل الدخول من جديد ثم حاول مرة أخرى.');
+        }
+      } },
+    ]);
+  }
 
   return (
-    <View style={[styles.container, { direction: currentLanguage === "العربية" ? 'rtl' : 'ltr' }]}>
-      <Text style={styles.header}>الإعدادات</Text>
-
-      {/* Settings List */}
-      <View style={styles.settingsList}>
-        {/* Notifications Toggle */}
-        <View style={styles.settingItem}>
-          <View style={styles.settingInfo}>
-            <Ionicons name="notifications" size={22} color="#555" style={styles.settingIcon} />
-            <Text style={styles.settingText}>الإشعارات</Text>
-          </View>
-          <Switch
-            trackColor={{ false: "#ccc", true: "#075eec" }}
-            thumbColor={isNotificationsEnabled ? "#fff" : "#fff"}
-            value={isNotificationsEnabled}
-            onValueChange={toggleNotifications}
-          />
-        </View>
-
-        {/* Language Change Option */}
-        <TouchableOpacity onPress={changeLanguage} style={styles.settingItem}>
-          <View style={styles.settingInfo}>
-            <Ionicons name="language" size={22} color="#555" style={styles.settingIcon} />
-            <Text style={styles.settingText}>تغيير اللغة</Text>
-          </View>
-          <View style={styles.languageContainer}>
-            <Text style={styles.languageText}>{currentLanguage}</Text>
-            <Ionicons name="chevron-forward" size={18} color="#888" />
-          </View>
-        </TouchableOpacity>
-
-        {/* About Us */}
-        <TouchableOpacity onPress={() => navigation.navigate('AboutUs')} style={styles.settingItem}>
-          <View style={styles.settingInfo}>
-            <Ionicons name="information-circle" size={22} color="#555" style={styles.settingIcon} />
-            <Text style={styles.settingText}>عن التطبيق</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color="#888" />
-        </TouchableOpacity>
-
-        {/* Privacy Policy */}
-        <TouchableOpacity onPress={() => navigation.navigate('PrivacyPolicy')} style={styles.settingItem}>
-          <View style={styles.settingInfo}>
-            <Ionicons name="lock-closed" size={22} color="#555" style={styles.settingIcon} />
-            <Text style={styles.settingText}>سياسة الخصوصية</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color="#888" />
-        </TouchableOpacity>
+    <ScrollView contentContainerStyle={ui.page}>
+      <Text style={ui.heading}>تفضيلات هذا الجهاز</Text>
+      <View style={ui.row}>
+        <Text style={ui.label}>الإشعارات</Text>
+        <Switch accessibilityLabel="الإشعارات" trackColor={{ true: colors.primary }}
+          disabled={!ready} value={notifications} onValueChange={value => save(key, value, setNotifications)} />
       </View>
-
-      {/* Account Actions */}
-      <View style={styles.actionsContainer}>
-        {/* Delete Account */}
-        <TouchableOpacity 
-          onPress={handleDeleteAccount} 
-          style={[styles.actionButton, styles.deleteButton]}
-        >
-          <Ionicons name="trash" size={20} color="#f44336" />
-          <Text style={[styles.actionButtonText, { color: '#f44336' }]}>حذف الحساب</Text>
-        </TouchableOpacity>
-
-        {/* Sign Out */}
-        <TouchableOpacity 
-          onPress={handleSignOut} 
-          style={[styles.actionButton, styles.signOutButton]}
-        >
-          <Ionicons name="log-out" size={20} color="#075eec" />
-          <Text style={[styles.actionButtonText, { color: '#075eec' }]}>تسجيل الخروج</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* App Version */}
-      <Text style={styles.versionText}>وريد - الإصدار 1.0.0</Text>
-    </View>
+      <MenuRow icon="language-outline" label="اللغة المفضلة" onPress={() => {
+        if (ready) Alert.alert('اللغة المفضلة', 'واجهة التطبيق متاحة حاليًا بالعربية.', [
+          { text: 'العربية', onPress: () => save('appLanguage', 'ar', setLanguage) },
+          { text: 'English', onPress: () => save('appLanguage', 'en', setLanguage) },
+          { text: 'إلغاء', style: 'cancel' },
+        ]);
+      }}>
+        <Text style={ui.meta}>{language === 'ar' ? 'العربية' : 'English'}</Text>
+      </MenuRow>
+      <Text style={ui.meta}>تُحفظ التفضيلات على هذا الجهاز. لا تتوفر حاليًا خدمة إرسال الإشعارات أو ترجمة الواجهة.</Text>
+      <Text style={ui.heading}>عن وريد</Text>
+      <MenuRow icon="information-circle-outline" label="عن التطبيق" onPress={() =>
+        Alert.alert('وريد', 'تصفّح حالات التبرع بالدم في حفر الباطن، واحجز موعدك وتابع حالة الطلب من سجل التبرعات.')} />
+      <MenuRow icon="shield-outline" label="البيانات والخصوصية" onPress={() =>
+        Alert.alert('بياناتك في وريد', 'يُحفظ ملفك وطلبات التبرع في Firebase. يمكنك تصفح الخريطة دون مشاركة موقعك. للاستفسار عن بياناتك استخدم صفحة الإرشادات والتواصل.')} />
+      <MenuRow icon="chatbubbles-outline" label="تواصل معنا" onPress={() => navigation.navigate('ContactUsScreen')} />
+      <Text style={ui.heading}>الحساب</Text>
+      <MenuRow icon="log-out-outline" label="تسجيل الخروج" onPress={() => logout(navigation)} />
+      <MenuRow icon="trash-outline" danger label="حذف حساب الدخول" onPress={confirmDelete} />
+    </ScrollView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 20,
-    backgroundColor: "#f8f9fa",
-  },
-  header: {
-    fontSize: 24,
-    fontWeight: "bold",
-    marginBottom: 30,
-    textAlign: "right",
-    color: "#333",
-  },
-  settingsList: {
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    paddingHorizontal: 15,
-    marginBottom: 20,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  settingItem: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 18,
-    borderBottomWidth: 1,
-    borderBottomColor: "#f0f0f0",
-  },
-  settingInfo: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  settingIcon: {
-    marginLeft: 10,
-  },
-  settingText: {
-    fontSize: 16,
-    fontWeight: "500",
-    color: "#333",
-    textAlign: "right",
-  },
-  languageContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  languageText: {
-    fontSize: 14,
-    color: "#888",
-    marginLeft: 5,
-  },
-  actionsContainer: {
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    padding: 15,
-    marginBottom: 20,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  actionButton: {
-    flexDirection: "row-reverse",
-    alignItems: "center",
-    paddingVertical: 15,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-  },
-  deleteButton: {
-    backgroundColor: "rgba(244, 67, 54, 0.1)",
-    marginBottom: 10,
-  },
-  signOutButton: {
-    backgroundColor: "rgba(7, 94, 236, 0.1)",
-  },
-  actionButtonText: {
-    fontSize: 16,
-    fontWeight: "500",
-    marginRight: 10,
-  },
-  versionText: {
-    textAlign: "center",
-    color: "#888",
-    fontSize: 14,
-    marginTop: 10,
-  },
-});
