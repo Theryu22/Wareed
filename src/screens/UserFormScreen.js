@@ -2,7 +2,7 @@ import React, { useState, useContext } from "react";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ScrollView, KeyboardAvoidingView, Platform, ActivityIndicator } from "react-native";
 import { UserContext } from "../context/UserContext";
 import { Picker } from '@react-native-picker/picker';
-import Ionicons from 'react-native-vector-icons/Ionicons';
+import { Ionicons } from '@expo/vector-icons';
 import { ref, set } from "firebase/database"; // تأكد من أنك تستورد set و ref لحفظ البيانات
 import { database, auth } from '../firebase/firebaseConfig'; // تأكد من استيراد قاعدة البيانات بشكل صحيح
 

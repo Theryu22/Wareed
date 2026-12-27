@@ -1,9 +1,9 @@
 import React from "react";
-import { createStackNavigator } from "@react-navigation/stack";
+import { createNativeStackNavigator } from "@react-navigation/native-stack";
 
 // Import your screens
 import SignInScreen from "../screens/SignInScreen";
-import SignUpScreen from "./src/screens/SignUpScreen";
+import SignUpScreen from "../screens/SignUpScreen";
 import UserFormScreen from "../screens/UserFormScreen";
 import GoogleMapScreen from "../screens/GoogleMapScreen";
 import DonateScreen from "../screens/DonateScreen";
@@ -12,22 +12,19 @@ import SettingsScreen from "../screens/SettingsScreen";
 import DonationsScreen from "../screens/DonationsScreen";
 import ContactUsScreen from "../screens/ContactUsScreen";
 import UrgencyDetailsScreen from "../screens/UrgencyDetailsScreen";
-import AdminDashboardScreen from './src/screens/AdminDashboardScreen';
-import CaseManagementScreen from './src/screens/CaseManagementScreen';
-import AdminDonationsScreen from './src/screens/AdminDonationsScreen';
+import AdminDashboardScreen from '../screens/AdminDashboardScreen';
+import CaseManagementScreen from '../screens/CaseManagementScreen';
+import AdminDonationsScreen from '../screens/AdminDonationsScreen';
 
 
-const Stack = createStackNavigator();
+const Stack = createNativeStackNavigator();
 
 export default function StackNavigator() {
   return (
     <Stack.Navigator
       screenOptions={{
         headerShown: false, // This hides the header for all screens
-        cardStyle: { backgroundColor: 'transparent' },
-        cardOverlayEnabled: true,
-        cardShadowEnabled: false,
-        headerMode: 'none', // Alternative way to hide header
+        contentStyle: { backgroundColor: 'transparent' },
       }}
     >
       <Stack.Screen 

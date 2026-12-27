@@ -1,7 +1,7 @@
 import React, { useState, useContext } from "react";
 import { View, Text, StyleSheet, Switch, TouchableOpacity, Alert, I18nManager } from "react-native";
 import { useNavigation } from '@react-navigation/native';
-import Ionicons from 'react-native-vector-icons/Ionicons';
+import { Ionicons } from '@expo/vector-icons';
 import { UserContext } from "../context/UserContext";
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getAuth, deleteUser } from "firebase/auth"; // استيراد دالة حذف الحساب

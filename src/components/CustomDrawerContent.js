@@ -1,7 +1,7 @@
 import React, { useContext } from "react";
 import { View, Text, TouchableOpacity, Image, StyleSheet } from "react-native";
 import { UserContext } from "../context/UserContext";
-import Ionicons from 'react-native-vector-icons/Ionicons';
+import { Ionicons } from '@expo/vector-icons';
 
 export default function CustomDrawerContent({ navigation }) {
   const { userName, bloodType } = useContext(UserContext);

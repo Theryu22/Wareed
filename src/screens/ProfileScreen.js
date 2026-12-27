@@ -1,7 +1,7 @@
 import React, { useContext, useState } from "react";
 import { View, Text, TextInput, StyleSheet, TouchableOpacity, ScrollView, Alert } from "react-native";
 import { UserContext } from "../context/UserContext";
-import Ionicons from 'react-native-vector-icons/Ionicons';
+import { Ionicons } from '@expo/vector-icons';
 
 export default function ProfileScreen({ navigation }) {
   const { userName, bloodType, age, setAge } = useContext(UserContext);

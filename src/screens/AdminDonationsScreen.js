@@ -3,7 +3,7 @@ import { View, Text, FlatList, StyleSheet, TouchableOpacity, Alert, ActivityIndi
 import { ref, onValue, update, get } from 'firebase/database';
 import { getAuth } from 'firebase/auth';
 import { database } from '../firebase/firebaseConfig';
-import Ionicons from 'react-native-vector-icons/Ionicons';
+import { Ionicons } from '@expo/vector-icons';
 
 const STATUS_OPTIONS = {
   approved: { label: 'Approved', color: '#2ecc71', icon: 'checkmark-circle' },

@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { 
   StyleSheet, 
-  SafeAreaView, 
   View, 
   Text, 
   TouchableOpacity, 
@@ -15,6 +14,7 @@ import {
   Easing,
   Image
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { auth, database } from '../firebase/firebaseConfig';
 import { signInWithEmailAndPassword, sendPasswordResetEmail } from "firebase/auth";

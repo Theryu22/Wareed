@@ -12,7 +12,7 @@ import {
   Platform
 } from 'react-native';
 import { UserContext } from '../context/UserContext';
-import Ionicons from 'react-native-vector-icons/Ionicons';
+import { Ionicons } from '@expo/vector-icons';
 import { getDatabase, ref, push, set, onValue, remove } from 'firebase/database';
 import { database } from '../firebase/firebaseConfig';
 

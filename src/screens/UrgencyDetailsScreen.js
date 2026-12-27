@@ -12,7 +12,7 @@ import {
   Alert
 } from "react-native";
 import { UserContext } from "../context/UserContext";
-import Ionicons from 'react-native-vector-icons/Ionicons';
+import { Ionicons } from '@expo/vector-icons';
 import { getDatabase, ref, push, set, query, orderByChild, equalTo, onValue } from 'firebase/database';
 import { auth, database } from '../firebase/firebaseConfig';
 import QRCode from 'react-native-qrcode-svg';

@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
-import { createStackNavigator } from '@react-navigation/stack';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createDrawerNavigator } from '@react-navigation/drawer';
 
 // Screens
@@ -27,7 +28,7 @@ import AdminDrawerContent from './src/components/AdminDrawerContent';
 // Context
 import { UserProvider  } from './src/context/UserContext';
 
-const Stack = createStackNavigator();
+const Stack = createNativeStackNavigator();
 const Drawer = createDrawerNavigator();
 
 const LoadingScreen = () => (
@@ -68,17 +69,19 @@ function AdminNavigator() {
 
 function App() {
   return (
-    <UserProvider>
-      <NavigationContainer>
-        <Stack.Navigator screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="SignIn" component={SignInScreen} />
-          <Stack.Screen name="SignUp" component={SignUpScreen} />
-          <Stack.Screen name="UserForm" component={UserFormScreen} />
-          <Stack.Screen name="MainApp" component={MainApp} />
-          <Stack.Screen name="Admin" component={AdminNavigator} />
-        </Stack.Navigator>
-      </NavigationContainer>
-    </UserProvider>
+    <SafeAreaProvider>
+      <UserProvider>
+        <NavigationContainer>
+          <Stack.Navigator screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="SignIn" component={SignInScreen} />
+            <Stack.Screen name="SignUp" component={SignUpScreen} />
+            <Stack.Screen name="UserForm" component={UserFormScreen} />
+            <Stack.Screen name="MainApp" component={MainApp} />
+            <Stack.Screen name="Admin" component={AdminNavigator} />
+          </Stack.Navigator>
+        </NavigationContainer>
+      </UserProvider>
+    </SafeAreaProvider>
   );
 }
 

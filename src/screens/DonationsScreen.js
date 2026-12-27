@@ -12,7 +12,7 @@ import {
 import { UserContext } from '../context/UserContext';
 import { ref, query, orderByChild, equalTo, onValue, remove } from 'firebase/database';
 import { database, auth } from '../firebase/firebaseConfig';
-import Ionicons from 'react-native-vector-icons/Ionicons';
+import { Ionicons } from '@expo/vector-icons';
 import moment from 'moment';
 import 'moment/locale/ar';
 
