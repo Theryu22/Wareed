@@ -1,3 +1,4 @@
+import { useDemoHistory } from '../context/demoBookings';
 import React, { useContext } from 'react';
 import {
   View,
@@ -20,12 +21,14 @@ import 'moment/locale/ar';
 moment.locale('ar');
 
 export default function DonationsScreen({ navigation }) {
-  const { userId } = useContext(UserContext);
+  const { userId, userName, bloodType } = useContext(UserContext);
   const { rows, loading, refreshing, refresh, error } = useLiveList('donations', 'userId', userId);
-  const donations = [...rows].sort((a, b) =>
+  const { records, cancelDemo } = useDemoHistory(userId);
+  const demos = records.map(item => ({ ...item, donorName: userName, bloodType }));
+  const donations = [...demos, ...rows.map(row => ({ ...row, localDemo: false }))].sort((a, b) =>
     (b.createdAt || Date.parse(b.date) || 0) - (a.createdAt || Date.parse(a.date) || 0));
 
-  const handleCancelAppointment = (donationId) => {
+  const handleCancelAppointment = (item) => {
     Alert.alert(
       "إلغاء الموعد",
       "هل أنت متأكد أنك تريد إلغاء هذا الموعد؟",
@@ -36,7 +39,9 @@ export default function DonationsScreen({ navigation }) {
         },
         {
           text: "تأكيد الإلغاء",
-          onPress: () => cancelDonation(donationId),
+          onPress: () => item.localDemo
+            ? cancelDemo(item.id).catch(() => Alert.alert('تعذّر إلغاء التجربة'))
+            : cancelDonation(item.id),
           style: "destructive"
         }
       ]
@@ -122,14 +127,14 @@ export default function DonationsScreen({ navigation }) {
         </View>
 
         <View style={[styles.statusBadge, {backgroundColor: getStatusColor(item.status)}]}>
-          <Text style={styles.statusText}>الحالة: {({ pending: 'قيد المراجعة', approved: 'مقبول', rejected: 'مرفوض', Rejected: 'مرفوض' })[item.status] || item.status || 'غير محددة'}</Text>
+          <Text style={styles.statusText}>الحالة: {({ demo: 'حجز تجريبي فقط', pending: 'قيد المراجعة', approved: 'مقبول', rejected: 'مرفوض', Rejected: 'مرفوض' })[item.status] || item.status || 'غير محددة'}</Text>
         </View>
       </View>
 
-      {item.status === 'pending' && (
+      {(item.localDemo || item.status === 'pending') && (
         <TouchableOpacity
           style={styles.cancelButton}
-          onPress={() => handleCancelAppointment(item.id)}
+          onPress={() => handleCancelAppointment(item)}
         >
           <Ionicons name="close-circle" size={20} color="#f44336" />
           <Text style={styles.cancelButtonText}>إلغاء الموعد</Text>
@@ -138,7 +143,7 @@ export default function DonationsScreen({ navigation }) {
     </View>
   );
 
-  if (loading) {
+  if (loading && !demos.length) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#096980" />

@@ -1,3 +1,4 @@
+import { useDemoCases, bookDemo } from '../context/demoBookings';
 import React, { useState, useRef, useContext } from "react";
 import {
   View,
@@ -18,12 +19,20 @@ import { auth, database } from '../firebase/firebaseConfig';
 import useLiveList from '../context/useLiveList';
 import QRCode from 'react-native-qrcode-svg';
 
-export default function UrgencyDetailsScreen({ route, navigation }) {
+export default function UrgencyDetailsScreen(props) {
+  const demo = __DEV__ && props.route.params.demo === true;
+  return <Booking key={String(demo) + props.route.params.urgency} {...props} demo={demo} />;
+}
+
+function Booking({ route, navigation, demo }) {
   const { userName, bloodType } = useContext(UserContext);
   const { urgency } = route.params;
 
-  const { rows: donationRequests, loading, refreshing, refresh, error } =
-    useLiveList('donationCases', 'urgency', urgency);
+  const demoCases = useDemoCases();
+  const live = useLiveList(demo ? null : 'donationCases', 'urgency', urgency);
+  const { refreshing, refresh, error } = live;
+  const loading = !demo && live.loading;
+  const donationRequests = demo ? demoCases.filter(item => item.urgency === urgency) : live.rows;
   const pending = useRef(false);
   const [saving, setSaving] = useState(false);
   const [isTimeModalVisible, setIsTimeModalVisible] = useState(false);
@@ -39,7 +48,7 @@ export default function UrgencyDetailsScreen({ route, navigation }) {
   };
 
   const showTicketNotification = async (time) => {
-    const ticketCode = generateTicketCode();
+    const ticketCode = (demo ? 'DEMO-' : '') + generateTicketCode();
     const request = selectedRequest;
 
     if (pending.current || !request) return;
@@ -51,7 +60,8 @@ export default function UrgencyDetailsScreen({ route, navigation }) {
     pending.current = true;
     setSaving(true);
     try {
-      await saveDonationToFirebase(userName, ticketCode, bloodType, time, request);
+      if (demo) await bookDemo(auth.currentUser?.uid, request, time, ticketCode);
+      else await saveDonationToFirebase(userName, ticketCode, bloodType, time, request);
       setTicketDetails({ donorName: userName, ticketCode, time, location: request.location, bloodType, urgency: request.urgency });
       setIsTimeModalVisible(false);
       setIsTicketModalVisible(true);
@@ -152,6 +162,11 @@ export default function UrgencyDetailsScreen({ route, navigation }) {
 
   const handleDonatePress = (request) => {
     setSelectedRequest(request);
+    if (demo) {
+      setAvailableSlots(['09:00 صباحًا', '11:00 صباحًا', '01:00 مساءً', '03:00 مساءً']);
+      setIsTimeModalVisible(true);
+      return;
+    }
 
     if (!isBookingEnabled) {
       Alert.alert("الحجز غير متاح", "تم إغلاق الحجز مؤقتًا للتجربة.");
@@ -200,10 +215,10 @@ export default function UrgencyDetailsScreen({ route, navigation }) {
         <Ionicons name="arrow-back" size={30} color="#096980" />
       </TouchableOpacity>
 
-      <Text style={styles.header}>طلبات التبرع ({urgency})</Text>
+      <Text style={styles.header}>{demo ? 'حالات تجريبية' : 'طلبات التبرع'} ({urgency})</Text>
       <Text style={styles.donorInfo}>المتبرع: {userName} | فصيلة الدم: {bloodType}</Text>
       <Text style={styles.clinicHours}>
-        ساعات العمل: 8 صباحًا - 4 مساءً (توقيت السعودية)
+        {demo ? 'محاكاة فقط • لا يوجد موعد فعلي' : 'ساعات العمل: 8 صباحًا - 4 مساءً (توقيت السعودية)'}
       </Text>
 
       <FlatList
@@ -221,12 +236,12 @@ export default function UrgencyDetailsScreen({ route, navigation }) {
               style={styles.donateButton}
               onPress={() => handleDonatePress(item)}
             >
-              <Text style={styles.donateButtonText}>حجز موعد</Text>
+              <Text style={styles.donateButtonText}>{demo ? 'حجز تجريبي' : 'حجز موعد'}</Text>
             </TouchableOpacity>
           </View>
         )}
         contentContainerStyle={styles.listContent}
-        refreshControl={
+        refreshControl={demo ? undefined :
           <RefreshControl
             refreshing={refreshing}
             onRefresh={refresh}
@@ -255,7 +270,7 @@ export default function UrgencyDetailsScreen({ route, navigation }) {
             <Text style={styles.locationTextModal}>
               <Ionicons name="location" size={16} /> {selectedRequest?.location}
             </Text>
-            <Text style={styles.timezoneTextModal}>التوقيت: توقيت السعودية</Text>
+            <Text style={styles.timezoneTextModal}>{demo ? 'أوقات افتراضية للتجربة فقط' : 'التوقيت: توقيت السعودية'}</Text>
 
             {availableSlots.length > 0 ? (
               <ScrollView contentContainerStyle={styles.timeSlotsContainer}>
@@ -296,7 +311,7 @@ export default function UrgencyDetailsScreen({ route, navigation }) {
         <View style={styles.ticketModalOverlay}>
           <View style={styles.ticketContainer}>
             <View style={styles.ticketHeader}>
-              <Text style={styles.ticketTitle}>طلب تبرع قيد المراجعة</Text>
+              <Text style={styles.ticketTitle}>{demo ? 'تم الحجز التجريبي' : 'طلب تبرع قيد المراجعة'}</Text>
               <Ionicons name="checkmark-circle" size={40} color="#4CAF50" />
             </View>
 
@@ -341,10 +356,11 @@ export default function UrgencyDetailsScreen({ route, navigation }) {
               </View>
             </View>
 
+            {demo ? <Text style={styles.ticketNote}>للتجربة فقط، لا تصلح للحضور أو التبرع.</Text> : (
             <View style={styles.ticketFooter}>
               <Text style={styles.ticketNote}>يرجى إحضار الهوية الوطنية عند الحضور</Text>
               <Text style={styles.ticketNote}>هذه التذكرة صالحة ليوم واحد فقط</Text>
-            </View>
+            </View>)}
 
             <TouchableOpacity
               style={styles.ticketCloseButton}
