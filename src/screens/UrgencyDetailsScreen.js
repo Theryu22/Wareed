@@ -1,4 +1,5 @@
-import { useDemoCases, bookDemo } from '../context/demoBookings';
+import { HAFAR_HOSPITALS } from '../context/hospitals';
+import { saveVisit } from '../context/visits';
 import React, { useState, useRef, useContext } from "react";
 import {
   View,
@@ -20,19 +21,21 @@ import useLiveList from '../context/useLiveList';
 import QRCode from 'react-native-qrcode-svg';
 
 export default function UrgencyDetailsScreen(props) {
-  const demo = __DEV__ && props.route.params.demo === true;
-  return <Booking key={String(demo) + props.route.params.urgency} {...props} demo={demo} />;
+  const { hospitalId, urgency } = props.route.params;
+  const hospital = HAFAR_HOSPITALS.find(item => item.id === hospitalId);
+  return <Booking key={hospitalId || urgency} {...props} hospital={hospital} />;
 }
 
-function Booking({ route, navigation, demo }) {
+function Booking({ route, navigation, hospital }) {
   const { userName, bloodType } = useContext(UserContext);
   const { urgency } = route.params;
-
-  const demoCases = useDemoCases();
-  const live = useLiveList(demo ? null : 'donationCases', 'urgency', urgency);
+  const live = useLiveList(hospital ? null : 'donationCases', 'urgency', urgency);
   const { refreshing, refresh, error } = live;
-  const loading = !demo && live.loading;
-  const donationRequests = demo ? demoCases.filter(item => item.urgency === urgency) : live.rows;
+  const loading = !hospital && live.loading;
+  const donationRequests = hospital ? [{
+    id: hospital.id, location: hospital.name, description: hospital.address,
+    urgency: 'تبرع طوعي', bloodType,
+  }] : live.rows;
   const pending = useRef(false);
   const [saving, setSaving] = useState(false);
   const [isTimeModalVisible, setIsTimeModalVisible] = useState(false);
@@ -48,7 +51,7 @@ function Booking({ route, navigation, demo }) {
   };
 
   const showTicketNotification = async (time) => {
-    const ticketCode = (demo ? 'DEMO-' : '') + generateTicketCode();
+    const ticketCode = generateTicketCode();
     const request = selectedRequest;
 
     if (pending.current || !request) return;
@@ -60,7 +63,7 @@ function Booking({ route, navigation, demo }) {
     pending.current = true;
     setSaving(true);
     try {
-      if (demo) await bookDemo(auth.currentUser?.uid, request, time, ticketCode);
+      if (hospital) await saveVisit(auth.currentUser?.uid, hospital, time, ticketCode);
       else await saveDonationToFirebase(userName, ticketCode, bloodType, time, request);
       setTicketDetails({ donorName: userName, ticketCode, time, location: request.location, bloodType, urgency: request.urgency });
       setIsTimeModalVisible(false);
@@ -162,14 +165,23 @@ function Booking({ route, navigation, demo }) {
 
   const handleDonatePress = (request) => {
     setSelectedRequest(request);
-    if (demo) {
-      setAvailableSlots(['09:00 صباحًا', '11:00 صباحًا', '01:00 مساءً', '03:00 مساءً']);
+    if (hospital) {
+      const slots = [];
+      const now = new Date(Date.now() + 3 * 3600000);
+      for (let day = 0; day <= 1; day++) {
+        for (const hour of [9, 11, 13, 15]) {
+          if (!day && hour <= now.getUTCHours()) continue;
+          const date = new Date(now.getTime() + day * 86400000);
+          slots.push(date.getUTCDate() + '/' + (date.getUTCMonth() + 1) + ' • ' + hour + ':00');
+        }
+      }
+      setAvailableSlots(slots);
       setIsTimeModalVisible(true);
       return;
     }
 
     if (!isBookingEnabled) {
-      Alert.alert("الحجز غير متاح", "تم إغلاق الحجز مؤقتًا للتجربة.");
+      Alert.alert("الحجز غير متاح", "الحجز مغلق مؤقتًا.");
       return;
     }
     const isOpen = checkClinicHours();
@@ -196,6 +208,7 @@ function Booking({ route, navigation, demo }) {
     switch (urgency) {
       case 'عاجل جدًا': return '#b02946';
       case 'عاجل': return '#99520a';
+      case 'تبرع طوعي': return '#096980';
       case 'عادي': return '#14734e';
       default: return '#9e9e9e';
     }
@@ -215,10 +228,10 @@ function Booking({ route, navigation, demo }) {
         <Ionicons name="arrow-back" size={30} color="#096980" />
       </TouchableOpacity>
 
-      <Text style={styles.header}>{demo ? 'حالات تجريبية' : 'طلبات التبرع'} ({urgency})</Text>
+      <Text style={styles.header}>{hospital ? 'التبرع الطوعي' : 'طلبات التبرع (' + urgency + ')'}</Text>
       <Text style={styles.donorInfo}>المتبرع: {userName} | فصيلة الدم: {bloodType}</Text>
       <Text style={styles.clinicHours}>
-        {demo ? 'محاكاة فقط • لا يوجد موعد فعلي' : 'ساعات العمل: 8 صباحًا - 4 مساءً (توقيت السعودية)'}
+        {hospital ? 'اختر وقتًا يناسبك. تواصل مع المستشفى لتأكيد الموعد قبل الحضور.' : 'ساعات العمل: 8 صباحًا - 4 مساءً (توقيت السعودية)'}
       </Text>
 
       <FlatList
@@ -236,12 +249,12 @@ function Booking({ route, navigation, demo }) {
               style={styles.donateButton}
               onPress={() => handleDonatePress(item)}
             >
-              <Text style={styles.donateButtonText}>{demo ? 'حجز تجريبي' : 'حجز موعد'}</Text>
+              <Text style={styles.donateButtonText}>{hospital ? 'اختيار وقت الزيارة' : 'حجز موعد'}</Text>
             </TouchableOpacity>
           </View>
         )}
         contentContainerStyle={styles.listContent}
-        refreshControl={demo ? undefined :
+        refreshControl={hospital ? undefined :
           <RefreshControl
             refreshing={refreshing}
             onRefresh={refresh}
@@ -266,18 +279,18 @@ function Booking({ route, navigation, demo }) {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.timeModalContainer}>
-            <Text style={styles.modalTitle}>اختر وقت التبرع</Text>
+            <Text style={styles.modalTitle}>{hospital ? 'اختر وقت الزيارة' : 'اختر وقت التبرع'}</Text>
             <Text style={styles.locationTextModal}>
               <Ionicons name="location" size={16} /> {selectedRequest?.location}
             </Text>
-            <Text style={styles.timezoneTextModal}>{demo ? 'أوقات افتراضية للتجربة فقط' : 'التوقيت: توقيت السعودية'}</Text>
+            <Text style={styles.timezoneTextModal}>{hospital ? 'أوقات مقترحة بتوقيت السعودية • تُحفظ على جهازك' : 'التوقيت: توقيت السعودية'}</Text>
 
             {availableSlots.length > 0 ? (
               <ScrollView contentContainerStyle={styles.timeSlotsContainer}>
                 {availableSlots.map((time, index) => (
                   <TouchableOpacity
                     key={`time-${index}`}
-                    disabled={saving} style={styles.timeSlotButton}
+                    disabled={saving} style={[styles.timeSlotButton, hospital && { width: '45%', paddingHorizontal: 4 }]}
                     onPress={() => showTicketNotification(time)}
                   >
                     <Text style={styles.timeSlotText}>{time}</Text>
@@ -311,18 +324,18 @@ function Booking({ route, navigation, demo }) {
         <View style={styles.ticketModalOverlay}>
           <View style={styles.ticketContainer}>
             <View style={styles.ticketHeader}>
-              <Text style={styles.ticketTitle}>{demo ? 'تم الحجز التجريبي' : 'طلب تبرع قيد المراجعة'}</Text>
+              <Text style={styles.ticketTitle}>{hospital ? 'تم حفظ الزيارة' : 'طلب تبرع قيد المراجعة'}</Text>
               <Ionicons name="checkmark-circle" size={40} color="#4CAF50" />
             </View>
 
-            <View style={styles.ticketQRContainer}>
+            {!hospital && <View style={styles.ticketQRContainer}>
               <QRCode
                 value={ticketDetails?.ticketCode || ' '}
                 size={150}
                 color="#000"
                 backgroundColor="#fff"
               />
-            </View>
+            </View>}
 
             <View style={styles.ticketDetails}>
               <View style={styles.ticketRow}>
@@ -332,7 +345,7 @@ function Booking({ route, navigation, demo }) {
 
               <View style={styles.ticketRow}>
                 <Ionicons name="ticket" size={20} color="#555" />
-                <Text style={styles.ticketText}>رقم التذكرة: {ticketDetails?.ticketCode}</Text>
+                <Text style={styles.ticketText}>{hospital ? 'رقم الزيارة' : 'رقم التذكرة'}: {ticketDetails?.ticketCode}</Text>
               </View>
 
               <View style={styles.ticketRow}>
@@ -352,11 +365,11 @@ function Booking({ route, navigation, demo }) {
 
               <View style={styles.ticketRow}>
                 <Ionicons name="alert-circle" size={20} color="#555" />
-                <Text style={styles.ticketText}>الأولوية: {ticketDetails?.urgency}</Text>
+                <Text style={styles.ticketText}>{hospital ? 'نوع التبرع' : 'الأولوية'}: {ticketDetails?.urgency}</Text>
               </View>
             </View>
 
-            {demo ? <Text style={styles.ticketNote}>للتجربة فقط، لا تصلح للحضور أو التبرع.</Text> : (
+            {hospital ? <Text style={styles.ticketNote}>الزيارة محفوظة على جهازك بانتظار تأكيدك مع المستشفى.</Text> : (
             <View style={styles.ticketFooter}>
               <Text style={styles.ticketNote}>يرجى إحضار الهوية الوطنية عند الحضور</Text>
               <Text style={styles.ticketNote}>هذه التذكرة صالحة ليوم واحد فقط</Text>
